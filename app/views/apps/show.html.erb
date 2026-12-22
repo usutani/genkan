@@ -14,9 +14,7 @@
   <% if @app.running? %>
     <%= link_to "開く", launch_url_for(@app), class: "button button--primary", data: { turbo: false } %>
   <% end %>
-  <% if @app.upgradable? %>
-    <%= link_to "更新", new_app_upgrade_path(@app), class: "button button--secondary" %>
-  <% end %>
+  <%= link_to "更新", new_app_upgrade_path(@app), class: "button button--secondary" %>
   <% if @app.status == "stopped" || @app.status == "failed" %>
     <%= button_to "起動", app_run_path(@app), class: "button button--secondary", data: { turbo_submits_with: "起動しています…" } %>
   <% else %>

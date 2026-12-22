@@ -7,7 +7,7 @@ module App::Backupable
 
   class_methods do
     def back_up_daily
-      added.select(&:backed_up_by_genkan?).each do |app|
+      added.each do |app|
         Backup.create_daily app.database_path, app.backup_directory
       rescue Command::Failed, SystemCallError, SQLite3::Exception => error
         Rails.logger.error "#{app.service} のバックアップに失敗しました：#{error.message}"
@@ -30,11 +30,6 @@ module App::Backupable
     else
       (database_path&.dirname || live_path).join("backups")
     end
-  end
-
-  # 毎日のバックアップを取る仕組みを自分で持たないもの
-  def backed_up_by_genkan?
-    standard? || own?
   end
 
   # 毎日のバックアップがあるはずなのに、途切れているとき

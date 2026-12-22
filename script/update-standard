@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 
-# 標準手順：genkan が用意した普段使い用の環境を、既定ブランチの最新のコミットに更新する。
+# 普段使い用の環境を、既定ブランチの最新のコミットに更新する。
+# サービスが DATABASE_PATH で DB の場所を決めているときは、環境変数でも渡す。
 #
 #   script/update-standard BRANCH LIVE SERVICE PORT DATABASE BACKUP_DIR MISE
 

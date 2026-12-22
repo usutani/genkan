@@ -75,15 +75,32 @@ class App::UpgradableTest < ActiveSupport::TestCase
     @app.upgrade
 
     command = launched_command.drop(launched_command.index("--") + 1)
-    assert command.first.end_with?("script/update-standard")
-    assert_equal [ "master", work.join("notes-live").to_s, "notes", "7201", work.join("notes-live/storage/production.sqlite3").to_s ], command[1..5]
+    assert_equal RbConfig.ruby, command[0]
+    assert command[1].end_with?("script/update-standard")
+    assert_equal [ "master", work.join("notes-live").to_s, "notes", "7201", work.join("notes-live/storage/production.sqlite3").to_s ], command[2..6]
   end
 
-  test "bin/update-live がなければ更新できない" do
-    @source.join("bin/update-live").delete
+  test "bin/update-live がなければ、DB を今の場所に置いたまま genkan のスクリプトで反映する" do
+    @units["notes"]["Environment"] = "PORT=3001 DATABASE_PATH=/home/me/data/production.sqlite3"
+    git @source, "rm", "-q", "bin/update-live"
+    git @source, "commit", "-qm", "bin/update-live を消す"
 
-    assert_not @app.upgradable?
-    assert_raises(Command::Failed) { @app.upgrade }
+    assert_not @app.own_upgrade_script?
+    @app.upgrade
+
+    command = launched_command.drop(launched_command.index("--") + 1)
+    assert_equal [ "env", "DATABASE_PATH=/home/me/data/production.sqlite3", RbConfig.ruby ], command.first(3)
+    assert_equal [ "/home/me/data/production.sqlite3", "/home/me/data/backups", "/usr/bin/mise" ], command.last(3)
+  end
+
+  test "GitHub で bin/update-live が消えていれば、その更新から genkan のスクリプトを使う" do
+    git @upstream, "rm", "-q", "bin/update-live"
+    git @upstream, "commit", "-qm", "bin/update-live を消す"
+    assert @app.own_upgrade_script?
+
+    @app.fetch
+    @app = App.find(@app.id)
+    assert_not @app.own_upgrade_script?
   end
 
   test "最後の更新が失敗していれば分かる" do

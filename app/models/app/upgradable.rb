@@ -13,14 +13,14 @@ module App::Upgradable
   end
 
   def upgrade
-    raise Command::Failed, "更新の手順（bin/update-live）がありません" unless upgradable?
-
     pull = [ "--pull", remote_branch_sha ] if pullable?
     operations.launch "upgrade", "script/upgrade", source_path, branch, *pull, "--", *upgrade_command
   end
 
-  def upgradable?
-    standard? || source.path.join("bin/update-live").file?
+  # 自作アプリに bin/update-live があればそれを使い、なければ genkan の手順で更新する。
+  # 更新で消えることもあるので、反映するコミットで調べる
+  def own_upgrade_script?
+    custom? && source.file_in?(pullable? ? remote_branch_sha : branch_ref, "bin/update-live")
   end
 
   # genkan からの最後の更新が失敗していれば、その操作
@@ -92,10 +92,16 @@ module App::Upgradable
     end
 
     def upgrade_command
-      if standard?
-        [ Rails.root.join("script/update-standard"), branch, live_path, service, port, database_path, backup_directory, Command.find("mise") ]
-      else
+      if own_upgrade_script?
         [ Command.find("mise"), "exec", "--", "bin/update-live" ]
+      else
+        [ *database_environment, RbConfig.ruby, Rails.root.join("script/update-standard"),
+          branch, live_path, service, port, database_path, backup_directory, Command.find("mise") ]
       end
+    end
+
+    # サービスが DATABASE_PATH で DB の場所を決めていれば、マイグレーションにも同じものを渡す
+    def database_environment
+      [ "env", "DATABASE_PATH=#{database_path}" ] if unit.environment["DATABASE_PATH"]
     end
 end

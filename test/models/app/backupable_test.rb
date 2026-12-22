@@ -36,8 +36,10 @@ class App::BackupableTest < ActiveSupport::TestCase
     assert_not @database.exist?
   end
 
-  test "毎日のバックアップは、仕組みを自分で持たないものだけ取る" do
+  test "毎日のバックアップを、追加したものすべてで取る" do
     @units["shopping"]["Environment"] = "PORT=3101 DATABASE_PATH=#{work.join("shopping/production.sqlite3")}"
+    work.join("shopping").mkpath
+    FileUtils.cp @database, work.join("shopping")
     directory = work.join("backups").tap(&:mkpath)
     directory.join("#{30.days.ago.to_date}.sqlite3").write("")
     directory.join("#{29.days.ago.to_date}.sqlite3").write("")
@@ -45,7 +47,7 @@ class App::BackupableTest < ActiveSupport::TestCase
     DailyBackupJob.perform_now
 
     assert_equal [ "#{29.days.ago.to_date}.sqlite3", "#{Date.current}.sqlite3" ], directory.children.map { it.basename.to_s }.sort
-    assert_not work.join("shopping").exist?
+    assert_equal [ "#{Date.current}.sqlite3" ], work.join("shopping/backups").children.map { it.basename.to_s }
   end
 
   test "毎日のバックアップが途切れたら分かる" do

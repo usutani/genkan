@@ -30,6 +30,11 @@ class Repository
     git("branch", "--show-current").output.presence
   end
 
+  # コミットに、そのファイルが含まれているか
+  def file_in?(commit, path)
+    git("cat-file", "-e", "#{commit}:#{path}").success?
+  end
+
   def commit?(revision)
     git("rev-parse", "--verify", "--quiet", "#{revision}^{commit}").success?
   end
