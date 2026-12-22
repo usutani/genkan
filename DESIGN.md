@@ -1,8 +1,6 @@
-# genkan（玄関） 設計書 ― 草案
+# genkan（玄関） 設計書
 
 家の Linux PC で普段使いしている自作アプリ（shopping、coffee-recipes など）を、1か所で追加・管理・起動するための Rails アプリ。
-
-【仮】は、まだ確認していない仮の決定。
 
 ## 用語
 
@@ -62,9 +60,9 @@ Docker は使わない。`Dockerfile` や Kamal、ONCE 用のファイルは、�
 | 3 | フォルダ名が英小文字・数字・`-`・`_` だけで、同名のサービスがない（フォルダ名をサービス名に使う） | 追加できない |
 | 4 | 本番の DB がすべて SQLite で、`storage/` の下にある | 追加できない |
 | 5 | PostgreSQL、MySQL、Redis など、別に動かすサービスが要らない | 追加できない |
-| 6 | Node.js のビルドが要らない（`package.json` がない）【仮】 | 追加できない |
+| 6 | Node.js のビルドが要らない（`package.json` がない） | 追加できない |
 | 7 | 秘密情報は credentials に入れ、`config/master.key` を開発用フォルダに置いている。credentials の値を使っていなければ、鍵はなくてもよい（genkan が `SECRET_KEY_BASE` を作る） | 鍵がなければ警告して続ける |
-| 8 | 独自の環境変数を設定しなくても起動する【仮】 | 追加が失敗する |
+| 8 | 独自の環境変数を設定しなくても起動する | 追加が失敗する |
 | 9 | 必要な Ruby を mise で用意できる | 追加が失敗する |
 | 10 | 環境変数 `PORT` で待ち受け、`/up` が成功を返す | 追加が失敗する |
 | 11 | `config.hosts` を設定している場合は、`*.ts.net` を許可している | 追加はできるが、ブラウザで開けない |
@@ -102,20 +100,21 @@ shopping と coffee-recipes はこの要件を満たす（README とスクリプ
 ## 3. 画面
 
 ### ランチャー（トップページ `/`）
-- アイコンと名前を並べる。タップするとその自作アプリを開く。
+- アイコンと名前を並べる。タップするとその自作アプリを開く。genkan 自身は出さない。
 - 止まっている自作アプリは薄く表示し、タップするとダッシュボードの詳細へ移る。
-- 並び順は手で変えられる。隠すこともできる。【仮】
+- 並び順はダッシュボードの ↑↓ で変えられる。隠すこともできる。
 - ホーム画面に追加できるようにする（PWA の manifest）。
 
-### ダッシュボード（`/apps`）
-- 追加済みの自作アプリごとに、稼働状態、動いているコミット、未反映のコミット数、最終バックアップの日時を表示する。
-- 異常（サービスの失敗、`/up` が応答しない、バックアップが古い）を目立たせる。
+### ダッシュボード（`/apps`、画面での表示は「管理」）
+- 追加済みの自作アプリごとに、稼働状態、普段使い用のコミット、未反映のコミット数、最終バックアップの日時を表示する。
+- 異常（サービスの失敗、`/up` が応答しない、毎日のバックアップが途切れた、genkan からの前回の更新が失敗した）を目立たせる。
+- 動き始めて30秒までは、`/up` が応答しなくても「起動中」とする。
 
 ### 自作アプリの詳細（`/apps/:id`）
 - 起動・停止・再起動。停止しても自動起動の設定は変えないため、次のログイン時（linger が有効なら PC の起動時）にまた起動する。
 - genkan 自身には「停止」を出さない。止めると、画面から起動し直せなくなるため。
 - 更新：普段使い用にまだないコミットの一覧を見てから実行する。GitHub にだけあるものも含め、印を付けて区別する。進み具合を表示する。
-- ログ：`journalctl` の直近200行。【仮】
+- ログ：`journalctl` の直近200行。
 - バックアップ：一覧の表示と、手動での作成。復元は画面では行わない。
 - 操作の履歴：いつ何を実行し、成功したか。出力も見られる。
 
@@ -149,21 +148,22 @@ shopping と coffee-recipes はこの要件を満たす（README とスクリプ
 
 ```
 App        (name, service, source_path, procedure, position, hidden, added_at)
-Operation  (app_id, kind, status, started_at, finished_at)
+Operation  (app_id, kind, status, message, started_at, finished_at)
 ```
 
 - `App has_many :operations, dependent: :destroy`
 - `App#procedure`：enum `standard` / `custom`
 - `Operation#kind`：enum `add` / `upgrade` / `start` / `stop` / `restart` / `backup`
-- `Operation#status`：enum `pending` / `processing` / `completed` / `failed`（Fizzy の `Export` と同じ）
+- `Operation#status`：enum `processing` / `completed` / `failed`。`message` に失敗の理由を入れる
 
 | concern | メソッド |
 |---|---|
 | `App::Addable` | `add`、`added?` |
-| `App::Upgradable` | `upgrade`、`pending_commits`、`upgradable?`、`pull_blocker`（GitHub の変更を入れられない理由） |
+| `App::Upgradable` | `upgrade`、`pending_commits`、`incoming_commits`、`fetch`、`upgradable?`、`pull_blocker`（GitHub の変更を入れられない理由）、`failed_upgrade` |
 | `App::Runnable` | `start`、`stop`、`restart`、`running?`、`stoppable?`（genkan 自身は false） |
 | `App::Backupable` | `back_up`、`backups` |
 | `App::Positioned` | `move_to` |
+| `Operation::Detached` | `launch`（切り離して実行）、`settle`（結果の確定）、`output` |
 
 更新のメソッドは `upgrade` とする。`update` は Active Record のメソッドと重なるため。
 
@@ -173,6 +173,10 @@ Operation  (app_id, kind, status, started_at, finished_at)
 | `Unit` | systemd のユニットの状態・設定・ログを読み、起動・停止する |
 | `Repository` | git のコミットと worktree を調べる |
 | `Backup` | バックアップのファイル1つ |
+| `Command` | 外部のコマンドを、シェルを通さずに実行する |
+| `Tailnet` | tailnet 上のホスト名と、`tailscale serve` で使用中のポートを調べる |
+| `Port` | 7201〜7299 から空いているポートを選ぶ |
+| `Source::DatabaseConfiguration` | 自作アプリの `database.yml` を別のプロセスで読む（genkan の環境変数を見せない） |
 
 保存するものと、しないもの：
 - 普段使い用のフォルダ、ポート、DB の場所は保存せず、systemd のユニットの `WorkingDirectory` と `Environment` から読む（`DATABASE_PATH` がなければ、DB は `storage/production.sqlite3` とみなす）。
@@ -224,12 +228,15 @@ Fizzy から取り入れないもの：CSS のネスト、`@layer`、部品ご�
 
 | ブロック | 使う場所 | element と modifier の例 |
 |---|---|---|
-| `launcher` | ランチャー | `launcher__item`、`launcher__icon`、`launcher__name`、`launcher__item--stopped` |
-| `app-card` | ダッシュボード | `app-card__name`、`app-card__commit`、`app-card__backup`、`app-card--failed` |
-| `status` | 稼働状態の表示 | `status--running`、`status--stopped`、`status--failed` |
-| `operation` | 操作の履歴 | `operation__time`、`operation__output`、`operation--failed` |
+| `launcher` | ランチャー | `launcher__link`、`launcher__name`、`launcher__item--stopped` |
+| `app-card` | ダッシュボード | `app-card__name`、`app-card__detail`、`app-card--alert` |
+| `app-icon` | アイコン | `app-icon--initial`（頭文字） |
+| `status` | 稼働状態の表示 | `status--running`、`status--starting`、`status--stopped`、`status--failed`、`status--unresponsive` |
+| `commit` | 更新の内容 | `commit__subject`、`commit__badge`、`commit--blocked` |
+| `operation` | 操作の履歴 | `operation__time`、`operation__status`、`operation--failed` |
 | `source` | 追加画面の候補 | `source__path`、`source__reason`、`source--unavailable` |
-| `log` | ログと出力 | `log__line` |
+| `backup` | バックアップの一覧 | `backup__time`、`backup__kind` |
+| `log` | ログと出力 | `log--tail`（末尾から見せる） |
 
 ## 5. 操作の実行
 
@@ -239,26 +246,30 @@ Fizzy から取り入れないもの：CSS のネスト、`@layer`、部品ご�
 2. `bundle install`、`assets:precompile`、`db:prepare` を本番モードで行う。DB を新しく作るときは、Rails の動作としてシードも投入される。
 3. 7201〜7299 から未使用のポートを割り当て（停止中のサービスのポートも、ユニットの `PORT` を調べて避ける。待ち受け中のポートと `tailscale serve` で使用中のポートも避ける）、systemd のユーザーサービスを作って起動し、`/up` で確かめる。
 
-更新：DB のバックアップ → 既定ブランチへの切り替え → gem・マイグレーション・アセット → サービスの再起動 → `/up` で確認。シードは投入しない。
+途中で失敗したら、直してコミットし、追加画面からやり直す。作りかけの worktree は、直したあとのコミットに合わせて使う。
+
+更新：DB のバックアップ → 既定ブランチへの切り替え → gem・アセット・マイグレーション → サービスの再起動 → `/up` で確認。シードは投入しない。gem かアセットで失敗したら元のコミットに戻し、動いているものには触れない。マイグレーションより後の失敗では戻さない（DB だけが新しくなるのを避けるため。更新前のバックアップが残る）。
 
 自作アプリに手を加えないための決まり：
 - サービスは `bin/dev` ではなく `bin/rails server -b 127.0.0.1` を直接起動する。`--tailscale` に対応していない `bin/dev` が多いため。
 - `tailscale serve` の設定と解除は、サービスの起動後と停止後の処理（`ExecStartPost` / `ExecStopPost`）で行う。genkan が止まっていても各自作アプリは開ける。
 - DB は普段使い用フォルダの `storage/` に、Rails の既定のまま置く。`DATABASE_PATH` を読まない自作アプリが多いため。普段使い用フォルダを消すとデータも消えるので、genkan からは消さない。
 - `SOLID_QUEUE_IN_PUMA=true` を渡し、ジョブを Puma の中で動かす。
-- バックアップは `~/.local/share/<名前>/backups/` に置く。毎日のバックアップは genkan が作り、30日分を残す。対象は本体の DB のみで、Active Storage の添付ファイルは含まない。【仮】
+- バックアップは `~/.local/share/<名前>/backups/` に置く。毎日のバックアップは、標準手順で追加したものと genkan 自身の分を genkan が作り、30日分を残す（専用手順のものは各自の仕組みに任せる）。4:20 に PC が動いていない日は作られない。対象は本体の DB のみで、Active Storage の添付ファイルは含まない。
 
 専用手順では、普段使い用フォルダの場所は自作アプリ側の決まりに従う（shopping の既定は `~/Work/shopping-live`）。
 
 ### 追加と更新は、genkan のプロセスから切り離す
-`systemd-run --user` で一時的なユニットとして、標準手順か専用手順のスクリプトを `mise exec` 経由で実行する。出力と終了コードはファイルに書き、画面はそれを読む。理由は次の2つ。
+`systemd-run --user` で一時的なユニットとして、標準手順か専用手順のスクリプトを `mise exec` 経由で実行する。出力と終了コードはファイルに書き、画面はそれを読む。`PATH` と `LANG=C.UTF-8` だけを渡す（`LANG` がないと、Ruby のスクリプトが日本語のコミットの件名を読めずに失敗する）。切り離す理由は次の2つ。
 
 1. **環境変数を引き継がせない。** 専用手順の `bin/setup-live` / `bin/update-live` は、環境変数 `DATABASE_PATH` があればそれを対象の DB とみなす。genkan 自身も `DATABASE_PATH` 付きで動くため、そのまま子プロセスで呼ぶと、shopping の更新が genkan の DB に対して行われてしまう。
 2. **自分自身を更新できるようにする。** 子プロセスのままだと、更新の最後に genkan のサービスを再起動した時点で、更新の処理も一緒に止められる。
 
 ### 進み具合と結果
-- `Operation` を作ってジョブを予約し、ジョブが `systemd-run` を呼ぶ。以後はファイルを見て状態を更新し、Turbo で画面を更新する。
-- genkan 自身の更新では途中でジョブも止まる。起動後に定期実行のジョブが `processing` のままの操作を調べ、ファイルの終了コードで結果を確定する。
+- `Operation` を作り、その場で `systemd-run` を呼ぶ。出力と終了コードは、genkan の DB と同じフォルダの `operations/<id>/` に書く。
+- 実行中の画面は2秒ごとに読み直す。genkan 自身の更新ではサーバーが一度止まるので、`/up` が応答するときだけ読み直す。
+- 結果は、画面を開いたとき、次の操作を始めるとき、毎分のジョブのどれかで、終了コードのファイルから確定する。
+- 終了コードを残さずに止まっていたら（PC の電源が切れたなど）「失敗」にし、次の操作をできるようにする。
 - 起動・停止・再起動はすぐ終わるので、切り離さずに実行する。genkan 自身の再起動だけは `systemctl --no-block` で依頼し、応答を返してから再起動させる。
 
 ### 更新の対象
@@ -277,14 +288,14 @@ Fizzy から取り入れないもの：CSS のネスト、`@layer`、部品ご�
 | 手元と GitHub の両方に、相手にないコミットがある | 行わない |
 
 - 1 を行えないときは、更新の確認画面で理由を示し、「手元のコミットだけで更新する」を選べるようにする。GitHub につながらないときも同じ。
-- GitHub の状態は `git fetch` で確かめる。1時間ごとの定期実行と、更新の確認画面を開いたときに行う。【仮】
+- GitHub の状態は `git fetch` で確かめる。1時間ごとの定期実行と、更新の確認画面を開いたときに行う。
 - 実行するときは GitHub を取り直さず、確かめてあるところまでを反映する。確認していないコミットが入るのをできるだけ防ぐため。
 - 認証の入力待ちで止まらないように、`GIT_TERMINAL_PROMPT=0` を付ける。SSH でも入力待ちにせず失敗させる（`BatchMode=yes`）。認証が要る非公開リポジトリは、PC 側で認証を設定しておく。
 - リモートの `origin` がない自作アプリでは、手元のコミットだけで更新する。
 
 ### 手動のバックアップ
 - `VACUUM INTO` で、その自作アプリのバックアップ用フォルダの `manual-YYYYMMDD-HHMMSS.sqlite3` に作る。
-- 既存の自動削除（`YYYY-MM-DD` と `production-*`）の対象にならない名前にする。最新10件を残す。【仮】
+- 既存の自動削除（`YYYY-MM-DD` と `production-*`）の対象にならない名前にする。最新10件を残す。
 
 ## 6. 安全のための決まり
 
@@ -302,6 +313,7 @@ genkan を開ける端末は、PC 上のコマンドを実行できることに�
 - 公開リポジトリ、MIT ライセンス。実際の tailnet 名、マシン名、秘密情報はコードや文書に書かない。
 - 名前：リポジトリとサービスは `genkan`、画面とホーム画面のアイコンの表示名は「玄関」。
 - フォルダと DB：shopping と同じ規則で `~/Work/genkan-live` と `~/.local/share/genkan/production.sqlite3`。
+- 秘密情報：genkan は credentials と `config/master.key` を使わない。`bin/setup-live` が `SECRET_KEY_BASE` を作り、`~/.config/genkan/secrets/genkan.env` に置く（本人だけが読める）。標準手順で鍵のない自作アプリの分も同じフォルダに置く。
 - 探す場所の設定：`~/.config/genkan/env` に `GENKAN_SOURCE_DIRS=/home/<ユーザー>/Work:/home/<ユーザー>/Projects` のように書く（`:` 区切りの絶対パス）。systemd のユニットが `EnvironmentFile=-%h/.config/genkan/env` で読むので、変えたら genkan を再起動する。ユニットに直接書かないのは、`bin/setup-live` がユニットを書き直すため。ファイルがなければ `~/Work` を使う。
 - ポート：genkan は 7000 番台を使い、手で決めている 3000 番台（shopping、coffee-recipes）と分ける。tailnet 側は今と同じく頭に `4` を付ける。
 
@@ -314,22 +326,9 @@ genkan を開ける端末は、PC 上のコマンドを実行できることに�
 | shopping（開発／普段使い。変更しない） | 3100／3101 | 43100／43101 |
 
 - genkan 自身も、自分の `bin/setup-live` でターミナルから用意し、稼働中の自作アプリとして genkan に追加する。
-- テストでは `Unit` と `Repository` が呼ぶ外部コマンドを差し替える。
+- テストでは git は一時フォルダの本物を使い、ほかの外部コマンド（systemctl、systemd-run、tailscale など）は差し替える。
 
-## 8. 実装の順番
-
-版は分けない。次は1つの版を作るときの順番。
-
-1. 雛形、`bin/dev` / `bin/setup-live` / `bin/update-live`
-2. 稼働中の自作アプリの追加とランチャー
-3. ダッシュボードの状態表示とログの閲覧
-4. 起動・停止・再起動
-5. 更新（GitHub の変更を含む。専用手順）と操作の履歴（先に `systemd-run` での実行と自分自身の更新を実機で確かめる）
-6. バックアップの一覧と手動作成
-7. 標準手順での追加と更新、毎日のバックアップ（`rails new` した直後の自作アプリで確かめる）
-8. 専用手順での追加
-
-## 9. やらないこと
+## 8. やらないこと
 
 - 画面からのバックアップの復元、自作アプリの削除（アンインストール）
 - GitHub の URL からの追加

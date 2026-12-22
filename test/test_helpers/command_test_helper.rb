@@ -23,6 +23,7 @@ module CommandTestHelper
       @commands = []
       @units = { "shopping" => { "ActiveState" => "active", "WorkingDirectory" => "/home/me/Work/shopping-live", "Environment" => "RAILS_ENV=production PORT=3101 DATABASE_PATH=/home/me/.local/share/shopping/production.sqlite3" } }
       Interception.handler = method(:handle_command)
+      Port.stubs(:free?).returns(true)
       Operation.stubs(:directory).returns(work.join("operations"))
     end
 

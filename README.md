@@ -1,5 +1,87 @@
 # genkan（玄関）
 
-家の Linux PC で普段使いしている自作 Rails アプリを、1か所で追加・管理・起動するアプリ。
+家の Linux PC で普段使いしている自作の Rails アプリを、1か所で追加・管理・起動するアプリ。スマートフォンからも、Tailscale 経由で使えます。
 
-設計は [DESIGN.md](DESIGN.md) を参照。
+- **玄関**：追加したアプリのアイコンを並べ、押すと開く
+- **管理**：稼働状態、起動・停止・再起動、更新、ログ、バックアップ、操作の履歴
+- **追加**：`~/Work` にある Rails アプリを選ぶと、本番モードの普段使い用の環境を用意する
+
+`bin/setup-live` と `bin/update-live` を持つアプリではそれを使い、持たないアプリは genkan の標準手順で用意・更新します。genkan が止まっていても、ほかのアプリは動き続けます。詳しくは [DESIGN.md](DESIGN.md) を見てください。
+
+## 必要なもの
+
+- Linux（systemd のユーザーサービス）、git、sqlite3、[mise](https://mise.jdx.dev/)（`.ruby-version` を読む設定にする：`mise settings add idiomatic_version_file_enable_tools ruby`）
+- [Tailscale](https://tailscale.com/)（管理コンソールで Serve と HTTPS Certificates を有効にする）
+
+> [!IMPORTANT]
+> genkan にログインはありません。開ける端末は、この PC のアプリを操作できます。tailnet の中だけで使い、ほかの人の端末を tailnet に入れるときは、先に ACL でこの PC へのアクセスを制限してください。
+
+## 導入
+
+```bash
+git clone https://github.com/usutani/genkan.git ~/Work/genkan
+```
+
+```bash
+cd ~/Work/genkan && mise install && bundle install && bin/setup-live
+```
+
+`~/Work/genkan-live` に普段使い用の環境ができ、`https://<マシン名>.<tailnet>.ts.net:47101/` で開けます。最後に表示される手順（`tailscale set --operator`、`loginctl enable-linger`）は、まだなら一度だけ行います。
+
+そのあと、画面の「管理」→「追加」から、genkan 自身とほかのアプリを追加します。すでに普段使い用が動いているアプリは、サービスに触れずにそのまま載ります。
+
+## 設定
+
+アプリを探す場所は、既定では `~/Work` です。変えるには `~/.config/genkan/env` に絶対パスを `:` 区切りで書き、genkan を再起動します。
+
+```
+GENKAN_SOURCE_DIRS=/home/<ユーザー>/Work:/home/<ユーザー>/Projects
+```
+
+## 更新
+
+画面の「更新」で、GitHub の変更を手元の既定ブランチに入れ（早送りできるときだけ）、普段使い用に反映します。genkan 自身も同じです。画面が開けないときは、ターミナルで行います。
+
+```bash
+cd ~/Work/genkan && git pull --ff-only && bin/update-live
+```
+
+## データとバックアップ
+
+| もの | 場所 |
+|---|---|
+| genkan の DB と操作の出力 | `~/.local/share/genkan/` |
+| 各アプリのバックアップ | DB と同じ、または `~/.local/share/<名前>/` の `backups/` |
+| genkan が作った秘密情報 | `~/.config/genkan/secrets/` |
+
+標準手順で追加したアプリの DB は `<名前>-live/storage/` にあります。**`<名前>-live` フォルダを消すとデータも消えます。** Active Storage の添付ファイルはバックアップに含まれません。
+
+復元は、サービスを止め、バックアップを DB の場所にコピーしてから起動します。
+
+```bash
+systemctl --user stop <名前>
+```
+
+```bash
+rm -f <DB>-wal <DB>-shm && cp <バックアップ> <DB>
+```
+
+```bash
+systemctl --user start <名前>
+```
+
+## 開発
+
+```bash
+bin/setup --skip-server && bin/dev
+```
+
+http://localhost:7100/ で開きます。開発中の画面からも、この PC の実際のサービスを操作できるので注意してください。
+
+```bash
+bin/ci
+```
+
+## ライセンス
+
+[MIT](LICENSE)
