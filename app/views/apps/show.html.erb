@@ -1,9 +1,10 @@
 <% content_for :title, @app.name %>
 
-<div class="page-header">
+<% status = app_status(@app) %>
+<%= tag.div class: "page-header", data: { controller: ("refresh" if status == "starting") } do %>
   <h1 class="page-header__title"><%= @app.name %></h1>
-  <%= status_tag app_status(@app) %>
-</div>
+  <%= status_tag status %>
+<% end %>
 
 <div class="actions">
   <% if @app.running? %>

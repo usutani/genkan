@@ -10,6 +10,15 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".app-card--alert .status--unresponsive", 1
   end
 
+  test "動き始めたばかりなら、応答しなくても起動中" do
+    @units["shopping"]["ActiveEnterTimestampMonotonic"] = (Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - 5_000_000).to_s
+    Unit.any_instance.stubs(:healthy?).returns(false)
+    get app_path(apps(:shopping))
+
+    assert_select ".status--starting", 1
+    assert_select "[data-controller=refresh]", 1
+  end
+
   test "詳細" do
     get app_path(apps(:shopping))
 

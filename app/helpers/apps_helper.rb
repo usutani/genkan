@@ -1,7 +1,13 @@
 module AppsHelper
-  # 動作中のはずなのに /up が応答しないときは、そのことを示す
+  # 動作中のはずなのに /up が応答しないときは、起動の途中か、応答なしかを示す
   def app_status(app)
-    app.running? && !app.healthy? ? "unresponsive" : app.status
+    if !app.running? || app.healthy?
+      app.status
+    elsif app.booting?
+      "starting"
+    else
+      "unresponsive"
+    end
   end
 
   OPERATION_STATUS_NAMES = { "processing" => "実行中", "completed" => "完了", "failed" => "失敗" }

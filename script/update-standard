@@ -20,7 +20,7 @@ FileUtils.mkdir_p backup_dir
 backup = File.join(backup_dir, "production-#{Time.now.strftime("%Y%m%d-%H%M%S")}.sqlite3")
 Live.run! "sqlite3", database, "VACUUM INTO '#{backup.gsub("'", "''")}'", chdir: live
 puts backup
-Dir.glob(File.join(backup_dir, "production-*.sqlite3")).sort.reverse.drop(BACKUPS_TO_KEEP).each { File.delete(it) }
+Dir.glob(File.join(backup_dir, "production-*.sqlite3")).sort.reverse.drop(BACKUPS_TO_KEEP).each { |path| File.delete(path) }
 
 Live.step "Checking out #{branch}"
 Live.run! "git", "checkout", "--detach", branch, chdir: live

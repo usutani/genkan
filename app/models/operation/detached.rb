@@ -33,6 +33,7 @@ module Operation::Detached
     Command.run! "systemd-run", "--user", "--collect", "--quiet", "--unit=#{unit_name}",
       "--working-directory=#{chdir}",
       "--setenv=PATH=#{path}",
+      "--setenv=LANG=C.UTF-8", # ないと、Ruby が日本語のコミットを読めない
       "--property=StandardOutput=append:#{output_path}",
       "--property=StandardError=append:#{output_path}",
       "--", RbConfig.ruby, Rails.root.join("script/detached").to_s, status_path.to_s, *executable(command).map(&:to_s)

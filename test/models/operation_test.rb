@@ -28,7 +28,7 @@ class OperationTest < ActiveSupport::TestCase
     launch
     command = @commands.find { it.first == "systemd-run" }
 
-    assert_equal [ "PATH" ], command.grep(/\A--setenv=/).map { it[/=(\w+)=/, 1] }
+    assert_equal %w[ PATH LANG ], command.grep(/\A--setenv=/).map { it[/=(\w+)=/, 1] }
     assert_not command.any? { it.include?("DATABASE_PATH") }
   end
 

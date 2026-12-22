@@ -2,7 +2,7 @@ module App::Runnable
   extend ActiveSupport::Concern
 
   included do
-    delegate :status, :running?, :healthy?, :port, to: :unit
+    delegate :status, :running?, :booting?, :healthy?, :port, to: :unit
   end
 
   def start

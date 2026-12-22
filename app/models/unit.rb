@@ -1,7 +1,8 @@
 # systemd のユーザーサービス。状態と設定を読み、起動・停止する。
 class Unit
-  PROPERTIES = %w[ Id LoadState ActiveState WorkingDirectory Environment ]
+  PROPERTIES = %w[ Id LoadState ActiveState WorkingDirectory Environment ActiveEnterTimestampMonotonic ]
   LOG_LINES = 200
+  BOOT_PERIOD = 30.seconds
 
   attr_reader :name
 
@@ -48,6 +49,11 @@ class Unit
 
   def running?
     status == "running"
+  end
+
+  # 動き始めたばかりで、まだ応答しなくてもおかしくないか
+  def booting?
+    running? && Process.clock_gettime(Process::CLOCK_MONOTONIC) - properties["ActiveEnterTimestampMonotonic"].to_i / 1_000_000.0 < BOOT_PERIOD
   end
 
   # 動作中か、起動や停止の途中か
