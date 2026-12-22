@@ -2,6 +2,7 @@ require "test_helper"
 
 class AppsControllerTest < ActionDispatch::IntegrationTest
   test "管理の一覧" do
+    @units["shopping"]["ActiveEnterTimestampMonotonic"] = (Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - 60_000_000).to_s
     Unit.any_instance.stubs(:healthy?).returns(false)
     get apps_path
 
