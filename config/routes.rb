@@ -3,14 +3,15 @@ Rails.application.routes.draw do
 
   resources :apps do
     scope module: :apps do
-      resource  :run,        only: %i[ create destroy ]
-      resource  :restart,    only: :create
-      resource  :upgrade,    only: %i[ new create ]
-      resource  :log,        only: :show
-      resource  :icon,       only: :show
-      resource  :position,   only: :update
-      resources :backups,    only: %i[ index create ]
-      resources :operations, only: %i[ index show ]
+      resource  :run,         only: %i[ create destroy ]
+      resource  :restart,     only: :create
+      resource  :upgrade,     only: %i[ new create ]
+      resource  :log,         only: :show
+      resource  :icon,        only: :show
+      resource  :position,    only: :update
+      resource  :publication, only: %i[ create destroy ]
+      resources :backups,     only: %i[ index create ]
+      resources :operations,  only: %i[ index show ]
     end
   end
 

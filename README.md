@@ -38,6 +38,14 @@ cd ~/Work/genkan && mise install && bundle install && bin/setup-live
 GENKAN_SOURCE_DIRS=/home/<ユーザー>/Work:/home/<ユーザー>/Projects
 ```
 
+## tailnet への公開
+
+標準手順で追加したアプリは genkan が公開します。`bin/setup-live` を持つアプリは、初めはアプリ自身の公開に任せますが、詳細の「設定」→「genkan で公開する」で genkan に切り替えられます。アプリから公開の処理を外すときは、次の順に進めます。
+
+1. 「genkan で公開する」を押す（再起動はしません）。
+2. `bin/setup-live` が作るサービスの起動コマンドから公開の処理（`--tailscale` など）を外し、`bin/setup-live` を実行し直す。
+3. 玄関から開けることを確かめる。
+
 ## 更新
 
 画面の「更新」で、GitHub の変更を手元の既定ブランチに入れ（早送りできるときだけ）、普段使い用に反映します。genkan 自身も同じです。画面が開けないときは、ターミナルで行います。

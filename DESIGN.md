@@ -85,6 +85,8 @@ Docker は使わない。`Dockerfile` や Kamal、ONCE 用のファイルは、�
 - 成功したら終了コード 0、失敗したら 0 以外を返す。何度実行してもよい。
 - フォルダ名と同じ名前の systemd のユーザーサービスを作る。
 - `bin/update-live` は、更新の前に DB をバックアップする。
+- ユニットに `Environment=PORT=` がある。
+- tailnet への公開（`https://<マシン名>.<tailnet>.ts.net:4<PORT>/`）は、自分で行っても、genkan に任せてもよい（5章の「tailnet への公開」）。
 
 ### 2.4 稼働中の自作アプリを追加するための要件
 
@@ -92,7 +94,7 @@ Docker は使わない。`Dockerfile` や Kamal、ONCE 用のファイルは、�
 
 - systemd のユーザーサービスとして動き、ユニットに `WorkingDirectory` と `Environment=PORT=` がある。
 - `WorkingDirectory` が、開発用フォルダの git worktree である。
-- `/up` が成功を返し、`https://<マシン名>.<tailnet>.ts.net:4<PORT>/` で開ける。
+- `/up` が成功を返す。`https://<マシン名>.<tailnet>.ts.net:4<PORT>/` で開けなければ、追加したあとに genkan で公開する。
 - 更新も genkan から行うなら、`bin/update-live` がある。
 
 shopping と coffee-recipes はこの要件を満たす（README とスクリプトの内容による。実機では未確認）。
@@ -153,7 +155,7 @@ Operation  (app_id, kind, status, message, started_at, finished_at)
 
 - `App has_many :operations, dependent: :destroy`
 - `App#procedure`：enum `standard` / `custom`
-- `Operation#kind`：enum `add` / `upgrade` / `start` / `stop` / `restart` / `backup`
+- `Operation#kind`：enum `add` / `upgrade` / `start` / `stop` / `restart` / `backup` / `publish` / `unpublish`
 - `Operation#status`：enum `processing` / `completed` / `failed`。`message` に失敗の理由を入れる
 
 | concern | メソッド |
@@ -162,6 +164,7 @@ Operation  (app_id, kind, status, message, started_at, finished_at)
 | `App::Upgradable` | `upgrade`、`pending_commits`、`incoming_commits`、`fetch`、`upgradable?`、`pull_blocker`（GitHub の変更を入れられない理由）、`failed_upgrade` |
 | `App::Runnable` | `start`、`stop`、`restart`、`running?`、`stoppable?`（genkan 自身は false） |
 | `App::Backupable` | `back_up`、`backups` |
+| `App::Publishable` | `publish`、`unpublish`、`publishable?`、`published?` |
 | `App::Positioned` | `move_to` |
 | `Operation::Detached` | `launch`（切り離して実行）、`settle`（結果の確定）、`output` |
 
@@ -174,6 +177,7 @@ Operation  (app_id, kind, status, message, started_at, finished_at)
 | `Repository` | git のコミットと worktree を調べる |
 | `Backup` | バックアップのファイル1つ |
 | `Command` | 外部のコマンドを、シェルを通さずに実行する |
+| `Publication` | 専用手順の自作アプリを genkan が公開する設定（drop-in） |
 | `Tailnet` | tailnet 上のホスト名と、`tailscale serve` で使用中のポートを調べる |
 | `Port` | 7201〜7299 から空いているポートを選ぶ |
 | `Source::DatabaseConfiguration` | 自作アプリの `database.yml` を別のプロセスで読む（genkan の環境変数を見せない） |
@@ -200,6 +204,7 @@ resources :apps do
     resource  :log,        only: :show
     resource  :icon,       only: :show
     resource  :position,   only: :update                # ランチャーの並び順
+    resource  :publication, only: %i[ create destroy ]  # genkan での公開／公開の解除
     resources :backups,    only: %i[ index create ]
     resources :operations, only: %i[ index show ]       # 操作の履歴と出力
   end
@@ -258,6 +263,19 @@ Fizzy から取り入れないもの：CSS のネスト、`@layer`、部品ご�
 - バックアップは `~/.local/share/<名前>/backups/` に置く。毎日のバックアップは、標準手順で追加したものと genkan 自身の分を genkan が作り、30日分を残す（専用手順のものは各自の仕組みに任せる）。4:20 に PC が動いていない日は作られない。対象は本体の DB のみで、Active Storage の添付ファイルは含まない。
 
 専用手順では、普段使い用フォルダの場所は自作アプリ側の決まりに従う（shopping の既定は `~/Work/shopping-live`）。
+
+### tailnet への公開
+| 自作アプリ | 公開するもの |
+|---|---|
+| 標準手順 | サービスの `ExecStartPost` / `ExecStopPost`（追加のときに genkan が書く） |
+| 専用手順 | 初めは自作アプリ自身（`bin/dev --tailscale` など）。設定画面の「genkan で公開する」で genkan に切り替えられる |
+| genkan 自身 | `bin/dev --tailscale` |
+
+- 専用手順のものを genkan で公開するときは、`~/.config/systemd/user/<名前>.service.d/genkan.conf`（systemd の drop-in）に `ExecStartPost` / `ExecStopPost` を足す。`bin/setup-live` がユニットを書き直しても残り、genkan が止まっていても働く。状態は DB に保存せず、このファイルの有無で判断する。
+- ポートはユニットの環境変数 `PORT` を参照させる。
+- 有効にするときは再起動しない。やめるときは公開を解除して再起動し、自作アプリ自身の公開があればそれに戻す。
+- 切り替えの間は両方が公開してもよい。同じ内容の設定で、同じサービスの起動と停止に合わせて働くため。
+- 自作アプリから公開の処理を外す順番：genkan で公開する → `bin/setup-live` の起動コマンドから `--tailscale` を外して実行し直す → 玄関から開けることを確かめる。`bin/dev --tailscale` は開発用に残してよい。
 
 ### 追加と更新は、genkan のプロセスから切り離す
 `systemd-run --user` で一時的なユニットとして、標準手順か専用手順のスクリプトを `mise exec` 経由で実行する。出力と終了コードはファイルに書き、画面はそれを読む。`PATH` と `LANG=C.UTF-8` だけを渡す（`LANG` がないと、Ruby のスクリプトが日本語のコミットの件名を読めずに失敗する）。切り離す理由は次の2つ。

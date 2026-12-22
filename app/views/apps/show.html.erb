@@ -43,6 +43,8 @@
   <dd class="facts__value"><%= home_path(@app.source_path) %></dd>
   <dt class="facts__term">ポート</dt>
   <dd class="facts__value"><%= @app.port || "不明" %></dd>
+  <dt class="facts__term">tailnet への公開</dt>
+  <dd class="facts__value"><%= publication_status(@app) %></dd>
   <dt class="facts__term">最終バックアップ</dt>
   <dd class="facts__value"><%= local_time(@app.backups.first&.created_at) %></dd>
 </dl>
@@ -50,7 +52,7 @@
 <ul class="link-list">
   <li><%= link_to "ログ", app_log_path(@app), class: "link-list__link" %></li>
   <li><%= link_to "バックアップ", app_backups_path(@app), class: "link-list__link" %></li>
-  <li><%= link_to "名前と表示の設定", edit_app_path(@app), class: "link-list__link" %></li>
+  <li><%= link_to "設定", edit_app_path(@app), class: "link-list__link" %></li>
 </ul>
 
 <section class="section">

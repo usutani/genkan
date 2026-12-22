@@ -7,7 +7,10 @@ class Operation < ApplicationRecord
 
   InProgress = Class.new(StandardError)
 
-  KINDS = { "add" => "追加", "upgrade" => "更新", "start" => "起動", "stop" => "停止", "restart" => "再起動", "backup" => "バックアップ" }
+  KINDS = {
+    "add" => "追加", "upgrade" => "更新", "start" => "起動", "stop" => "停止", "restart" => "再起動",
+    "backup" => "バックアップ", "publish" => "公開", "unpublish" => "公開解除"
+  }
 
   belongs_to :app
 
