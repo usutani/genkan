@@ -22,8 +22,11 @@
     <% end %>
   </dl>
 
-  <% (@source.problems + @source.warnings).each do |message| %>
-    <p class="flash flash--alert"><%= message %></p>
+  <% @source.problems.each do |problem| %>
+    <p class="flash flash--alert"><%= problem %></p>
+  <% end %>
+  <% @source.warnings.each do |warning| %>
+    <p class="flash"><%= warning %></p>
   <% end %>
   <% unless @source.live? %>
     <p class="section__note">gem のインストールなどで、数分かかることがあります。DB を新しく作るときは、シードのデータも入ります。</p>

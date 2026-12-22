@@ -11,7 +11,8 @@ class App < ApplicationRecord
   validates :name, presence: true
 
   scope :added, -> { where.not(added_at: nil) }
-  scope :visible, -> { where(hidden: false) }
+  # 玄関に出すもの。genkan 自身は、すでに開いているので出さない
+  scope :visible, -> { where(hidden: false).where.not(service: OWN_SERVICE) }
 
   # systemd の状態をまとめて読み込んでおく
   def self.with_units

@@ -6,7 +6,10 @@ class LaunchersControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "a.launcher__link[href='https://pc.example.ts.net:43101/']", text: /買い物メモ/
-    assert_select ".launcher__item--stopped a[href='#{app_path(apps(:genkan))}']"
+
+    @units["shopping"]["ActiveState"] = "inactive"
+    get root_path
+    assert_select ".launcher__item--stopped a[href='#{app_path(apps(:shopping))}']"
   end
 
   test "tailnet で開いているときは同じホスト名を使う" do
@@ -16,9 +19,9 @@ class LaunchersControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href='https://home.other.ts.net:43101/']"
   end
 
-  test "隠したものと追加の途中のものは出さない" do
+  test "隠したもの、追加の途中のもの、genkan 自身は出さない" do
+    App.create!(name: "メモ", service: "notes", source_path: "/home/me/Work/notes", procedure: "standard")
     apps(:shopping).update!(hidden: true)
-    apps(:genkan).update!(added_at: nil)
     get root_path
 
     assert_select ".launcher__item", 0

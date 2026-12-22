@@ -8,7 +8,9 @@
   <% end %>
   <%= form.label :name, "表示名", class: "form__label" %>
   <%= form.text_field :name, class: "form-input", required: true %>
-  <label class="form__check"><%= form.check_box :hidden %> 玄関に表示しない</label>
+  <% unless @app.own? %>
+    <label class="form__check"><%= form.check_box :hidden %> 玄関に表示しない</label>
+  <% end %>
   <%= form.submit "保存", class: "button button--primary" %>
 <% end %>
 

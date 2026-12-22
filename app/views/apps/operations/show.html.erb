@@ -9,7 +9,7 @@
 <% end %>
 
 <% if output = @operation.output %>
-  <pre class="log"><%= output %></pre>
+  <pre class="log log--tail"><%= output %></pre>
 <% end %>
 
 <% unless @operation.processing? %>

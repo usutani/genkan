@@ -5,4 +5,4 @@
   <%= link_to "読み直す", app_log_path(@app), class: "button button--secondary" %>
 </div>
 <p class="section__note">直近<%= Unit::LOG_LINES %>行。新しいものほど下にあります。</p>
-<pre class="log"><%= @log.presence || "ログはありません" %></pre>
+<pre class="log log--tail"><%= @log.presence || "ログはありません" %></pre>
