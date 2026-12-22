@@ -35,7 +35,7 @@ class AppsController < ApplicationController
   end
 
   def update
-    if @app.update(app_params.slice(:name, :hidden))
+    if @app.update(app_params.slice(:name, :hidden, :seed_on_upgrade))
       redirect_to @app
     else
       render :edit, status: :unprocessable_entity
@@ -58,6 +58,6 @@ class AppsController < ApplicationController
     end
 
     def app_params
-      params.expect(app: %i[ source name hidden ])
+      params.expect(app: %i[ source name hidden seed_on_upgrade ])
     end
 end

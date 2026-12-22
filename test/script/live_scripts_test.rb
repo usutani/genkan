@@ -42,6 +42,14 @@ class LiveScriptsTest < ActiveSupport::TestCase
     assert_equal sha, git(@live, "rev-parse", "HEAD")
     assert_equal 1, work.join("backups").children.size
     assert_match "systemctl --user restart notes", @calls.read
+    assert_no_match "db:seed", @calls.read
+  end
+
+  test "頼まれたときだけ、マイグレーションのあとにシードを投入する" do
+    with_health_check do |port|
+      assert update(port, "--seed")
+    end
+    assert_match(/db:prepare.*db:seed.*restart notes/m, @calls.read)
   end
 
   test "ビルドに失敗したら、元のコミットに戻して再起動しない" do
@@ -118,8 +126,8 @@ class LiveScriptsTest < ActiveSupport::TestCase
       @bin.join(name).chmod 0o755
     end
 
-    def update(port)
-      run_script "update-standard", "master", @live, "notes", port, work.join("production.sqlite3"), work.join("backups"), @bin.join("mise")
+    def update(port, *options)
+      run_script "update-standard", "master", @live, "notes", port, work.join("production.sqlite3"), work.join("backups"), @bin.join("mise"), *options
     end
 
     def setup_standard(port)

@@ -3,14 +3,14 @@
 # 普段使い用の環境を、既定ブランチの最新のコミットに更新する。
 # サービスが DATABASE_PATH で DB の場所を決めているときは、環境変数でも渡す。
 #
-#   script/update-standard BRANCH LIVE SERVICE PORT DATABASE BACKUP_DIR MISE
+#   script/update-standard BRANCH LIVE SERVICE PORT DATABASE BACKUP_DIR MISE [--seed]
 
 require_relative "live/support"
 
 BACKUPS_TO_KEEP = 10
 
-branch, live, service, port, database, backup_dir, mise = ARGV
-abort "Usage: script/update-standard BRANCH LIVE SERVICE PORT DATABASE BACKUP_DIR MISE" unless mise
+branch, live, service, port, database, backup_dir, mise, seed = ARGV
+abort "Usage: script/update-standard BRANCH LIVE SERVICE PORT DATABASE BACKUP_DIR MISE [--seed]" unless mise
 
 unless Live.capture("git", "status", "--porcelain", chdir: live).empty?
   abort "Error: #{live} has local changes. Commit them in the development folder instead."
@@ -39,6 +39,11 @@ end
 
 Live.step "Migrating the database"
 Live.rails_run! mise, "bin/rails", "db:prepare", live: live
+
+if seed == "--seed"
+  Live.step "Seeding the database"
+  Live.rails_run! mise, "bin/rails", "db:seed", live: live
+end
 
 Live.step "Restarting #{service}"
 Live.run! "systemctl", "--user", "restart", service, chdir: live

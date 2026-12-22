@@ -152,7 +152,7 @@ shopping と coffee-recipes はこの要件を満たす（実機で確認済み�
 ### 4.2 モデル
 
 ```
-App        (name, service, source_path, procedure, position, hidden, added_at)
+App        (name, service, source_path, procedure, position, hidden, seed_on_upgrade, added_at)
 Operation  (app_id, kind, status, message, started_at, finished_at)
 ```
 
@@ -260,7 +260,7 @@ Fizzy から取り入れないもの：CSS のネスト、`@layer`、部品ご�
 
 途中で失敗したら、直してコミットし、追加画面からやり直す。作りかけの worktree は、直したあとのコミットに合わせて使う。
 
-更新：DB のバックアップ → 既定ブランチへの切り替え → gem・アセット・マイグレーション → サービスの再起動 → `/up` で確認。シードは投入しない。gem かアセットで失敗したら元のコミットに戻し、動いているものには触れない。マイグレーションより後の失敗では戻さない（DB だけが新しくなるのを避けるため。更新前のバックアップが残る）。
+更新：DB のバックアップ → 既定ブランチへの切り替え → gem・アセット・マイグレーション → サービスの再起動 → `/up` で確認。シードは、設定で「更新のたびにシードを投入する」を選んだ自作アプリだけ、マイグレーションのあとに投入する（coffee-recipes のように `db/seeds.rb` を正とするもの）。gem かアセットで失敗したら元のコミットに戻し、動いているものには触れない。マイグレーションより後の失敗では戻さない（DB だけが新しくなるのを避けるため。更新前のバックアップが残る）。
 
 自作アプリに手を加えないための決まり：
 - サービスは `bin/dev` ではなく `bin/rails server -b 127.0.0.1` を直接起動する。`--tailscale` に対応していない `bin/dev` が多いため。
@@ -380,7 +380,7 @@ coffee-recipes、shopping の順に、自作アプリから普段使いの機能
 
 | 自作アプリのもの | genkan での代わり | 消す前に行うこと |
 |---|---|---|
-| `bin/update-live` | 更新 | なし。ただし genkan はシードを投入しない |
+| `bin/update-live` | 更新 | シードを正とする coffee-recipes では、先に設定の「更新のたびにシードを投入する」を選ぶ |
 | `bin/setup-live` | 追加（まだ普段使い用がないとき） | なし |
 | `bin/pull-live` | データを開発用にコピー | なし |
 | 毎日のバックアップのジョブ | 毎日のバックアップ | genkan が作った日を確かめる |

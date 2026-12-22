@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_113623) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_134618) do
   create_table "apps", force: :cascade do |t|
     t.string "name", null: false
     t.string "service", null: false
@@ -21,6 +21,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_113623) do
     t.datetime "added_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "seed_on_upgrade", default: false, null: false
     t.index ["service"], name: "index_apps_on_service", unique: true
     t.index ["source_path"], name: "index_apps_on_source_path", unique: true
   end

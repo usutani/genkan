@@ -96,7 +96,7 @@ module App::Upgradable
         [ Command.find("mise"), "exec", "--", "bin/update-live" ]
       else
         [ *database_environment, RbConfig.ruby, Rails.root.join("script/update-standard"),
-          branch, live_path, service, port, database_path, backup_directory, Command.find("mise") ]
+          branch, live_path, service, port, database_path, backup_directory, Command.find("mise"), *("--seed" if seed_on_upgrade?) ]
       end
     end
 

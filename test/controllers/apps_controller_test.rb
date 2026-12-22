@@ -89,8 +89,8 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
     get edit_app_path(apps(:shopping))
     assert_response :success
 
-    patch app_path(apps(:shopping)), params: { app: { name: "買い物", hidden: "1" } }
-    assert_equal [ "買い物", true ], apps(:shopping).reload.values_at(:name, :hidden)
+    patch app_path(apps(:shopping)), params: { app: { name: "買い物", hidden: "1", seed_on_upgrade: "1" } }
+    assert_equal [ "買い物", true, true ], apps(:shopping).reload.values_at(:name, :hidden, :seed_on_upgrade)
 
     patch app_path(apps(:shopping)), params: { app: { name: "" } }
     assert_response :unprocessable_entity

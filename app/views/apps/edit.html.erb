@@ -11,6 +11,10 @@
   <% unless @app.own? %>
     <label class="form__check"><%= form.check_box :hidden %> 玄関に表示しない</label>
   <% end %>
+  <% unless @app.own? %>
+    <label class="form__check"><%= form.check_box :seed_on_upgrade %> 更新のたびにシードを投入する</label>
+    <p class="section__note">db/seeds.rb を正とするアプリで使います。何度投入しても困らないシードにしてください。アプリに bin/update-live があるときは、そちらの動作に従います。</p>
+  <% end %>
   <%= form.submit "保存", class: "button button--primary" %>
 <% end %>
 

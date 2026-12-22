@@ -93,6 +93,13 @@ class App::UpgradableTest < ActiveSupport::TestCase
     assert_equal [ "/home/me/data/production.sqlite3", "/home/me/data/backups", "/usr/bin/mise" ], command.last(3)
   end
 
+  test "設定していれば、シードも投入する" do
+    @app.update! procedure: "standard", seed_on_upgrade: true
+    @app.upgrade
+
+    assert_equal "--seed", launched_command.last
+  end
+
   test "GitHub で bin/update-live が消えていれば、その更新から genkan のスクリプトを使う" do
     git @upstream, "rm", "-q", "bin/update-live"
     git @upstream, "commit", "-qm", "bin/update-live を消す"
