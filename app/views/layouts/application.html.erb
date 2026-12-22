@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <title><%= [ content_for(:title), "玄関" ].compact.join(" - ") %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="application-name" content="玄関">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="color-scheme" content="light dark">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+    <%= turbo_refreshes_with method: :morph, scroll: :preserve %>
+
+    <%= yield :head %>
+
+    <%= tag.link rel: "manifest", href: pwa_manifest_path(format: :json) %>
+    <link rel="icon" href="/icon.png" type="image/png">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/icon.png">
+
+    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags %>
+  </head>
+
+  <body>
+    <header class="site-header">
+      <nav class="site-header__inner" aria-label="メイン">
+        <% { "玄関" => root_path, "管理" => apps_path }.each do |label, path| %>
+          <%= link_to label, path, class: [ "site-header__link", { "site-header__link--current": current_page?(path) } ],
+                aria: { current: current_page?(path) ? "page" : nil } %>
+        <% end %>
+      </nav>
+    </header>
+
+    <main class="container">
+      <% if flash[:alert] %>
+        <p class="flash flash--alert" role="alert"><%= flash[:alert] %></p>
+      <% end %>
+      <% if flash[:notice] %>
+        <p class="flash" role="status"><%= flash[:notice] %></p>
+      <% end %>
+
+      <%= yield %>
+    </main>
+  </body>
+</html>

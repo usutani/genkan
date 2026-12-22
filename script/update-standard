@@ -1,0 +1,37 @@
+#!/usr/bin/env ruby
+
+# 標準手順：genkan が用意した普段使い用の環境を、既定ブランチの最新のコミットに更新する。
+#
+#   script/update-standard BRANCH LIVE SERVICE PORT DATABASE BACKUP_DIR MISE
+
+require_relative "live/support"
+
+BACKUPS_TO_KEEP = 10
+
+branch, live, service, port, database, backup_dir, mise = ARGV
+abort "Usage: script/update-standard BRANCH LIVE SERVICE PORT DATABASE BACKUP_DIR MISE" unless mise
+
+unless Live.capture("git", "status", "--porcelain", chdir: live).empty?
+  abort "Error: #{live} has local changes. Commit them in the development folder instead."
+end
+
+Live.step "Backing up the database"
+FileUtils.mkdir_p backup_dir
+backup = File.join(backup_dir, "production-#{Time.now.strftime("%Y%m%d-%H%M%S")}.sqlite3")
+Live.run! "sqlite3", database, "VACUUM INTO '#{backup.gsub("'", "''")}'", chdir: live
+puts backup
+Dir.glob(File.join(backup_dir, "production-*.sqlite3")).sort.reverse.drop(BACKUPS_TO_KEEP).each { File.delete(it) }
+
+Live.step "Checking out #{branch}"
+Live.run! "git", "checkout", "--detach", branch, chdir: live
+
+Live.build! mise, live: live
+
+Live.step "Migrating the database"
+Live.rails_run! mise, "bin/rails", "db:prepare", live: live
+
+Live.step "Restarting #{service}"
+Live.run! "systemctl", "--user", "restart", service, chdir: live
+Live.wait_until_healthy! service, port
+
+puts "Done: running #{Live.capture("git", "rev-parse", "--short", "HEAD", chdir: live)}."

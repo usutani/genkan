@@ -1,0 +1,18 @@
+<% content_for :title, "管理" %>
+
+<div class="page-header">
+  <h1 class="page-header__title">管理</h1>
+  <%= link_to "追加", new_app_path, class: "button button--secondary" %>
+</div>
+
+<% if @apps.any? %>
+  <ul class="card-list">
+    <% @apps.each.with_index do |app, index| %>
+      <%= render "card", app: app, status: app_status(app), index: index, last: index == @apps.size - 1 %>
+    <% end %>
+  </ul>
+<% else %>
+  <div class="empty-state">
+    <p class="empty-state__description">アプリがまだありません。「追加」から選んでください。</p>
+  </div>
+<% end %>

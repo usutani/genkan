@@ -1,0 +1,31 @@
+<% content_for :title, "#{@app.name}の更新" %>
+
+<h1 class="page-header__title"><%= @app.name %>の更新</h1>
+
+<% unless @fetched %>
+  <p class="flash flash--alert">GitHub の状態を確かめられませんでした。前に確かめたところまでを表示しています。</p>
+<% end %>
+<% if @app.pull_blocker %>
+  <p class="flash flash--alert">GitHub のコミットを取り込めません：<%= @app.pull_blocker %>PC で直すか、手元のコミットだけで更新してください。</p>
+<% end %>
+
+<% if @app.pending_commits.any? || @app.incoming_commits.any? %>
+  <ul class="commit-list">
+    <% @app.incoming_commits.each do |commit| %>
+      <%= render "commit", commit: commit, incoming: true, blocked: !@app.pullable? %>
+    <% end %>
+    <% @app.pending_commits.each do |commit| %>
+      <%= render "commit", commit: commit, incoming: false, blocked: false %>
+    <% end %>
+  </ul>
+<% else %>
+  <p>普段使い用は最新です。更新すると、同じ内容でもう一度用意し直して再起動します。</p>
+<% end %>
+
+<p class="section__note">更新の前に DB をバックアップします。更新が終わるまで、ターミナルで <code>bin/update-live</code> を実行しないでください。</p>
+
+<div class="actions">
+  <%= button_to @app.pull_blocker ? "手元のコミットだけで更新する" : "更新する", app_upgrade_path(@app), class: "button button--primary",
+        data: { turbo_submits_with: "始めています…" } %>
+  <%= link_to "戻る", @app, class: "button button--secondary" %>
+</div>

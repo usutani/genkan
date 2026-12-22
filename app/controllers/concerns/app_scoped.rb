@@ -1,0 +1,21 @@
+module AppScoped
+  extend ActiveSupport::Concern
+
+  included do
+    before_action :set_app
+  end
+
+  private
+    def set_app
+      @app = App.find(params[:app_id])
+    end
+
+    # すぐ終わる操作の結果を伝えて戻る。成功したことは画面の状態で分かる
+    def redirect_after(operation, to: app_path(@app))
+      if operation.failed?
+        redirect_to to, alert: "#{operation.kind_name}に失敗しました：#{operation.message}", status: :see_other
+      else
+        redirect_to to, notice: "#{operation.kind_name}しました", status: :see_other
+      end
+    end
+end

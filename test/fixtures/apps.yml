@@ -1,0 +1,15 @@
+shopping:
+  name: 買い物メモ
+  service: shopping
+  source_path: /home/me/Work/shopping
+  procedure: custom
+  position: 0
+  added_at: 2026-12-01 12:00:00
+
+genkan:
+  name: 玄関
+  service: genkan
+  source_path: /home/me/Work/genkan
+  procedure: custom
+  position: 1
+  added_at: 2026-12-01 12:00:00

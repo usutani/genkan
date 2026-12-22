@@ -1,0 +1,38 @@
+<p class="section__note">探す場所：<%= Source.directories.map { home_path(it) }.join("、") %></p>
+
+<% if @sources.any? %>
+  <ul class="card-list">
+    <% @sources.each do |source| %>
+      <li class="<%= class_names("source", "source--unavailable": !source.addable?) %>">
+        <div class="source__body">
+          <span class="source__name"><%= source.name %></span>
+          <span class="source__path"><%= home_path(source.path) %></span>
+          <% if !source.addable? %>
+            <span class="source__reason">追加できません：<%= source.problems.join("、") %></span>
+          <% elsif source.live? %>
+            <span class="source__state">普段使い用がすでにあります</span>
+          <% else %>
+            <span class="source__state">普段使い用を用意します</span>
+          <% end %>
+          <% if operation = @adding[source.path.to_s]&.operations&.last&.tap(&:settle) %>
+            <%= link_to "前回の追加：#{operation_status_name(operation)}", app_operation_path(operation.app, operation) %>
+          <% end %>
+        </div>
+        <% if source.addable? %>
+          <%= link_to "追加する", new_app_path(source: source.path), class: "button button--secondary", aria: { label: "#{source.name}を追加する" } %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+<% else %>
+  <div class="empty-state">
+    <p class="empty-state__description">追加できるアプリは見つかりませんでした。</p>
+  </div>
+<% end %>
+
+<details class="help">
+  <summary class="help__summary">一覧に出てこないとき</summary>
+  <p>探す場所の直下にある git リポジトリだけを調べます。ここに <code>git clone</code> すると表示されます。</p>
+  <p>探す場所を変えるには、PC の <code>~/.config/genkan/env</code> に次のように書き、genkan を再起動します。</p>
+  <pre class="log">GENKAN_SOURCE_DIRS=<%= Dir.home %>/Work:<%= Dir.home %>/Projects</pre>
+</details>

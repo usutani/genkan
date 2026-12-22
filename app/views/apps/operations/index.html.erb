@@ -1,0 +1,4 @@
+<% content_for :title, "#{@app.name}の操作" %>
+
+<h1 class="page-header__title"><%= link_to @app.name, @app %>の操作</h1>
+<%= render "list", operations: @operations %>

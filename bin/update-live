@@ -1,0 +1,107 @@
+#!/usr/bin/env ruby
+
+# 普段使い用の worktree（本番モード）を master の最新コミットに更新する。
+# shopping の bin/update-live と同じ流れ。
+#
+#   1. 本番 DB をバックアップする
+#   2. worktree を master に切り替える
+#   3. gem のインストール、マイグレーション、アセットのビルド
+#   4. systemd のユーザーサービスを再起動し、/up で起動を確かめる
+
+require "fileutils"
+require "net/http"
+require "time"
+
+# あとのコマンドは LIVE_DIR で実行するので、相対パスはここで絶対パスにしておく
+LIVE_DIR = File.expand_path(ENV.fetch("LIVE_DIR", File.join(Dir.home, "Work/genkan-live")))
+DATA_DIR = File.join(Dir.home, ".local/share/genkan")
+DATABASE_PATH = File.expand_path(ENV.fetch("DATABASE_PATH", File.join(DATA_DIR, "production.sqlite3")))
+BACKUP_DIR = File.join(File.dirname(DATABASE_PATH), "backups")
+BACKUPS_TO_KEEP = 10
+SERVICE = "genkan"
+PORT = ENV.fetch("LIVE_PORT", "7101")
+HEALTH_TIMEOUT_SECONDS = 30
+
+def step(message)
+  puts "== #{message}"
+end
+
+def run!(*command, env: {}, chdir: LIVE_DIR)
+  system(env, *command, chdir: chdir, exception: false) || abort("Error: failed: #{command.join(" ")}")
+end
+
+def capture(*command, chdir: LIVE_DIR)
+  IO.popen(command, chdir: chdir, err: File::NULL, &:read).strip
+end
+
+if ARGV.include?("--help") || ARGV.include?("-h")
+  puts <<~USAGE
+    Usage: bin/update-live
+
+    Updates the daily-use worktree (#{LIVE_DIR}) to master and restarts the #{SERVICE} service.
+  USAGE
+  exit
+end
+
+abort "Error: #{LIVE_DIR} is not a git worktree" unless File.exist?(File.join(LIVE_DIR, ".git"))
+abort "Error: #{DATABASE_PATH} not found" unless File.exist?(DATABASE_PATH)
+
+unless capture("git", "status", "--porcelain").empty?
+  abort "Error: #{LIVE_DIR} has local changes. Commit them in the development folder instead."
+end
+
+current = capture("git", "rev-parse", "--short", "HEAD")
+target = capture("git", "rev-parse", "--short", "master")
+
+if current == target
+  puts "Already at master (#{target}). Restarting anyway."
+else
+  puts "Updating #{current} -> #{target}:"
+  puts capture("git", "log", "--oneline", "#{current}..#{target}")
+end
+
+step "Backing up the database"
+FileUtils.mkdir_p(BACKUP_DIR)
+backup = File.join(BACKUP_DIR, "production-#{Time.now.strftime("%Y%m%d-%H%M%S")}.sqlite3")
+# .backup の引数はシングルクォートをエスケープできないため、SQL の文字列で渡せる VACUUM INTO を使う
+run! "sqlite3", DATABASE_PATH, "VACUUM INTO '#{backup.gsub("'", "''")}'"
+puts backup
+Dir.glob(File.join(BACKUP_DIR, "production-*.sqlite3")).sort.reverse.drop(BACKUPS_TO_KEEP).each { |old| File.delete(old) }
+
+step "Checking out master"
+run! "git", "checkout", "--detach", "master"
+
+rails_env = {
+  "RAILS_ENV" => "production",
+  "DATABASE_PATH" => DATABASE_PATH,
+  "SECRET_KEY_BASE_DUMMY" => "1",
+  "BUNDLE_GEMFILE" => File.join(LIVE_DIR, "Gemfile")
+}
+
+step "Installing gems"
+unless system(rails_env, "bundle", "check", chdir: LIVE_DIR, out: File::NULL)
+  run! "bundle", "install", env: rails_env
+end
+
+step "Migrating the database"
+run! "bin/rails", "db:migrate", env: rails_env
+
+step "Building assets"
+run! "bin/rails", "assets:precompile", env: rails_env
+
+step "Restarting #{SERVICE}"
+run! "systemctl", "--user", "restart", SERVICE
+
+deadline = Time.now + HEALTH_TIMEOUT_SECONDS
+loop do
+  response = Net::HTTP.get_response(URI("http://127.0.0.1:#{PORT}/up")) rescue nil
+  break if response.is_a?(Net::HTTPSuccess)
+
+  if Time.now > deadline
+    abort "Error: the server did not become healthy within #{HEALTH_TIMEOUT_SECONDS} seconds. " \
+          "See: journalctl --user -u #{SERVICE} -n 50"
+  end
+  sleep 1
+end
+
+puts "Done: running #{target}."

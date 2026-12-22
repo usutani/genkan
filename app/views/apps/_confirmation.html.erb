@@ -1,0 +1,36 @@
+<%= form_with url: apps_path, scope: :app, class: "form" do |form| %>
+  <%= form.hidden_field :source, value: @source.path %>
+  <%= form.label :name, "表示名", class: "form__label" %>
+  <%= form.text_field :name, value: @source.name, class: "form-input", required: true %>
+
+  <dl class="facts">
+    <dt class="facts__term">開発用フォルダ</dt>
+    <dd class="facts__value"><%= home_path(@source.path) %></dd>
+    <dt class="facts__term">普段使い用</dt>
+    <dd class="facts__value">
+      <% if @source.live? %>
+        <%= home_path(@source.unit.live_path) %>（今あるものをそのまま使います。サービスには触れません）
+      <% elsif @source.standard? %>
+        <%= home_path(@source.path) %>-live に用意します
+      <% else %>
+        このアプリの <code>bin/setup-live</code> で用意します
+      <% end %>
+    </dd>
+    <% if @source.port %>
+      <dt class="facts__term">ポート</dt>
+      <dd class="facts__value"><%= @source.port %></dd>
+    <% end %>
+  </dl>
+
+  <% (@source.problems + @source.warnings).each do |message| %>
+    <p class="flash flash--alert"><%= message %></p>
+  <% end %>
+  <% unless @source.live? %>
+    <p class="section__note">gem のインストールなどで、数分かかることがあります。DB を新しく作るときは、シードのデータも入ります。</p>
+  <% end %>
+
+  <div class="actions">
+    <%= form.submit "追加する", class: "button button--primary", disabled: !@source.addable? %>
+    <%= link_to "戻る", new_app_path, class: "button button--secondary" %>
+  </div>
+<% end %>

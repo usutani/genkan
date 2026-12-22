@@ -1,0 +1,6 @@
+shopping_add:
+  app: shopping
+  kind: add
+  status: completed
+  started_at: 2026-12-01 12:00:00
+  finished_at: 2026-12-01 12:00:00

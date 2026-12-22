@@ -1,0 +1,7 @@
+<li class="<%= class_names("commit", "commit--blocked": blocked) %>">
+  <span class="commit__subject"><%= commit.subject %></span>
+  <span class="commit__detail">
+    <%= commit.short_sha %>・<%= local_time(commit.committed_at) %>
+    <% if incoming %><span class="commit__badge">GitHub</span><% end %>
+  </span>
+</li>

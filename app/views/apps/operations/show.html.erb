@@ -1,0 +1,24 @@
+<% content_for :title, "#{@app.name}の#{@operation.kind_name}" %>
+
+<h1 class="page-header__title"><%= @app.added? ? link_to(@app.name, @app) : @app.name %>の<%= @operation.kind_name %></h1>
+
+<%= tag.div class: "operation operation--#{@operation.status} operation--detail", data: { controller: ("refresh" if @operation.processing?) } do %>
+  <p class="operation__status" role="status"><%= operation_status_name(@operation) %></p>
+  <p class="operation__time"><%= local_time(@operation.started_at) %> 開始<% if @operation.finished_at %>、<%= local_time(@operation.finished_at) %> 終了<% end %></p>
+  <% if @operation.message %><p class="operation__message"><%= @operation.message %></p><% end %>
+<% end %>
+
+<% if output = @operation.output %>
+  <pre class="log"><%= output %></pre>
+<% end %>
+
+<% unless @operation.processing? %>
+  <div class="actions">
+    <% if @operation.kind == "add" && @operation.failed? %>
+      <%= link_to "追加をやり直す", new_app_path(source: @app.source_path), class: "button button--primary" %>
+    <% elsif @app.added? %>
+      <%= link_to "玄関へ", root_path, class: "button button--primary" %>
+      <%= link_to @app.name, @app, class: "button button--secondary" %>
+    <% end %>
+  </div>
+<% end %>

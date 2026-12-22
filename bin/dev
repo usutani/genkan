@@ -1,0 +1,150 @@
+#!/usr/bin/env ruby
+
+require "json"
+require "open3"
+
+module Dev
+  SERVE_TIMEOUT_SECONDS = 15
+
+  module_function
+
+  def usage
+    <<~USAGE
+      Usage: bin/dev [options] [rails server options]
+
+      Starts the Genkan development server on $PORT (default 7100).
+
+      Options:
+        --tailscale   Expose the dev server over HTTPS on your tailnet
+        -h, --help    Show this help
+    USAGE
+  end
+
+  def tailscale(*args)
+    Open3.capture3("tailscale", *args)
+  rescue Errno::ENOENT
+    abort "Error: tailscale not found"
+  end
+
+  def tailscale_json(*args)
+    out, err, status = tailscale(*args)
+    abort "Error: #{err.strip}" unless status.success?
+
+    JSON.parse(out)
+  end
+
+  def tailscale_serve(port, ts_port)
+    pid = Process.spawn(
+      "tailscale", "serve", "--bg", "--yes", "--https=#{ts_port}", "localhost:#{port}",
+      in: File::NULL
+    )
+    status = nil
+    waiter = Thread.new { status = Process.wait2(pid).last }
+
+    unless waiter.join(SERVE_TIMEOUT_SECONDS)
+      terminate_process(pid)
+      unless waiter.join(5)
+        terminate_process(pid, "KILL")
+        waiter.join
+      end
+      return :timeout
+    end
+
+    status
+  rescue Errno::ENOENT
+    abort "Error: tailscale not found"
+  end
+
+  def terminate_process(pid, signal = "TERM")
+    Process.kill(signal, pid)
+  rescue Errno::ESRCH
+    nil
+  end
+
+  def rails_server
+    File.expand_path("rails", __dir__)
+  end
+end
+
+# ほかの自作アプリ（3000 番台）とぶつからないように、genkan は 7000 番台を使う
+port = ENV["PORT"] = ENV.fetch("PORT", "7100")
+use_tailscale = ARGV.delete("--tailscale")
+
+if ARGV.include?("--help") || ARGV.include?("-h")
+  puts Dev.usage
+  exit
+end
+
+unless port.match?(/\A\d+\z/) && (1..65_535).cover?(port.to_i)
+  abort "Error: PORT must be between 1 and 65535 (got #{port.inspect})"
+end
+
+port_option = ARGV.any? do |arg|
+  arg == "-p" || arg == "--port" || arg.start_with?("--port=") || arg.match?(/\A-p\d+\z/)
+end
+abort "Error: use PORT=... instead of -p/--port with --tailscale" if use_tailscale && port_option
+
+unless use_tailscale
+  exec Dev.rails_server, "server", *ARGV
+end
+
+tailscale_status = Dev.tailscale_json("status", "--self", "--json")
+dns_name = tailscale_status.dig("Self", "DNSName")&.delete_suffix(".")
+abort "Error: could not determine the Tailscale DNS name" if dns_name.nil? || dns_name.empty?
+
+ts_port = "4#{port}"
+abort "Error: the Tailscale port #{ts_port} is out of range" if ts_port.to_i > 65_535
+
+serve_active = false
+server_pid = nil
+
+at_exit do
+  next unless serve_active
+
+  system("tailscale", "serve", "--https=#{ts_port}", "off", in: File::NULL, out: File::NULL, err: File::NULL)
+end
+
+# rails server を起動した後は、受けたシグナルを rails server に送り、終わるのを待ってから
+# tailscale serve を解除する（親だけが kill されても Puma を残さない）
+{ "INT" => 130, "TERM" => 143 }.each do |signal, code|
+  Signal.trap(signal) do
+    if server_pid
+      Dev.terminate_process(server_pid, signal)
+    else
+      exit code
+    end
+  end
+end
+
+serve_status = Dev.tailscale_serve(port, ts_port)
+if serve_status == :timeout
+  warn "Error: tailscale serve did not finish within #{Dev::SERVE_TIMEOUT_SECONDS} seconds."
+  warn "If Tailscale Serve is not enabled for your tailnet, open the URL shown above, then retry."
+  warn "Also enable HTTPS certificates in the Tailscale admin console (DNS > HTTPS Certificates)."
+  warn "On Linux, run once: sudo tailscale set --operator=$USER"
+  exit 1
+end
+
+unless serve_status.success?
+  warn "Error: tailscale serve failed."
+  warn "Enable Tailscale Serve and HTTPS certificates in the Tailscale admin console, then retry."
+  warn "On Linux, run once: sudo tailscale set --operator=$USER"
+  exit 1
+end
+serve_active = true
+
+serve_config = Dev.tailscale_json("serve", "status", "--json")
+unless serve_config.dig("TCP", ts_port)
+  warn "Error: tailscale serve did not become active on port #{ts_port}."
+  exit 1
+end
+
+puts "Serving on https://#{dns_name}:#{ts_port}/"
+
+ENV["RAILS_DEVELOPMENT_HOSTS"] = [ ENV["RAILS_DEVELOPMENT_HOSTS"], dns_name ].compact.reject(&:empty?).join(",")
+
+server_pid = Process.spawn(Dev.rails_server, "server", *ARGV)
+_, server_status = Process.wait2(server_pid)
+# シグナルで終わったときは 128 + シグナル番号で終了する（systemd が停止と失敗を区別できるように）
+exit(128 + server_status.termsig) if server_status.signaled?
+exit(server_status.success? ? 0 : 1)

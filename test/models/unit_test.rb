@@ -1,0 +1,46 @@
+require "test_helper"
+
+class UnitTest < ActiveSupport::TestCase
+  test "設定を読む" do
+    unit = Unit.new("shopping")
+
+    assert unit.running?
+    assert_equal 3101, unit.port
+    assert_equal Pathname("/home/me/Work/shopping-live"), unit.live_path
+    assert_equal Pathname("/home/me/.local/share/shopping/production.sqlite3"), unit.database_path
+  end
+
+  test "DATABASE_PATH がなければ storage の下とみなす" do
+    @units["notes"] = { "WorkingDirectory" => "/home/me/Work/notes-live", "Environment" => "PORT=7201" }
+
+    assert_equal Pathname("/home/me/Work/notes-live/storage/production.sqlite3"), Unit.new("notes").database_path
+  end
+
+  test "空白を含む環境変数があっても読める" do
+    @units["notes"] = { "Environment" => %("TITLE=My Notes" PORT=7201) }
+
+    assert_equal({ "TITLE" => "My Notes", "PORT" => "7201" }, Unit.new("notes").environment)
+  end
+
+  test "存在しないサービス" do
+    unit = Unit.new("missing")
+
+    assert_not unit.exists?
+    assert_equal "stopped", unit.status
+    assert_nil unit.port
+    assert_not unit.healthy?
+  end
+
+  test "起動の途中と失敗を区別する" do
+    @units["shopping"]["ActiveState"] = "activating"
+    assert_equal "starting", Unit.new("shopping").status
+
+    @units["shopping"]["ActiveState"] = "failed"
+    assert_equal "failed", Unit.new("shopping").status
+  end
+
+  test "まとめて調べるときは systemctl を1回だけ実行する" do
+    assert_equal %w[ running stopped ], Unit.find_all(%w[ shopping genkan ]).map(&:status)
+    assert_equal 1, @commands.size
+  end
+end

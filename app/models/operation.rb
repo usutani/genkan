@@ -1,0 +1,58 @@
+# 自作アプリに対して行った操作の記録。
+#
+# すぐ終わる操作は perform で実行する。追加と更新は launch で genkan のプロセスから切り離して実行し、
+# 結果はあとからファイルで確かめる（settle）。genkan 自身の更新で genkan が再起動されても、最後まで進む。
+class Operation < ApplicationRecord
+  include Detached
+
+  InProgress = Class.new(StandardError)
+
+  KINDS = { "add" => "追加", "upgrade" => "更新", "start" => "起動", "stop" => "停止", "restart" => "再起動", "backup" => "バックアップ" }
+
+  belongs_to :app
+
+  enum :status, %w[ processing completed failed ].index_by(&:itself), default: :processing
+
+  validates :kind, inclusion: { in: KINDS.keys }
+
+  scope :latest_first, -> { order(id: :desc) }
+
+  class << self
+    def perform(kind, &)
+      begin_operation(kind).tap { it.perform(&) }
+    end
+
+    def launch(kind, *command, chdir: Rails.root)
+      begin_operation(kind).tap { it.launch(*command, chdir: chdir) }
+    end
+
+    private
+      def begin_operation(kind)
+        processing.each(&:settle)
+        create!(kind: kind, started_at: Time.current)
+      rescue ActiveRecord::RecordNotUnique
+        raise InProgress, "ほかの操作を実行中です。終わってからもう一度行ってください"
+      end
+  end
+
+  def perform
+    yield
+    complete
+  rescue Command::Failed, SystemCallError, SQLite3::Exception => error
+    fail_with error.message
+  end
+
+  def kind_name
+    KINDS.fetch(kind)
+  end
+
+  private
+    def complete
+      app.added if kind == "add"
+      update! status: :completed, finished_at: Time.current
+    end
+
+    def fail_with(message)
+      update! status: :failed, message: message, finished_at: Time.current
+    end
+end

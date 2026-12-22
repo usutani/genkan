@@ -1,0 +1,28 @@
+#!/usr/bin/env ruby
+
+# 自作アプリを更新する。
+#
+#   1. --pull があれば、開発用フォルダの既定ブランチを GitHub の確認済みのところまで進める（早送りだけ）
+#   2. 開発用フォルダで、普段使い用に反映するコマンドを実行する
+#
+#   script/upgrade SOURCE BRANCH [--pull COMMIT] -- COMMAND [ARG...]
+
+require_relative "live/support"
+
+separator = ARGV.index("--") or abort "Usage: script/upgrade SOURCE BRANCH [--pull COMMIT] -- COMMAND [ARG...]"
+source, branch, pull, commit = ARGV[0...separator]
+command = ARGV[(separator + 1)..]
+
+if pull == "--pull"
+  Live.step "Fast-forwarding #{branch} to #{commit[0, 7]}"
+  if Live.capture("git", "branch", "--show-current", chdir: source) == branch
+    unless Live.capture("git", "status", "--porcelain", "--untracked-files=no", chdir: source).empty?
+      abort "Error: #{source} has uncommitted changes."
+    end
+    Live.run! "git", "merge", "--ff-only", commit, chdir: source
+  else
+    Live.run! "git", "fetch", ".", "#{commit}:refs/heads/#{branch}", chdir: source
+  end
+end
+
+Live.run!(*command, chdir: source)

@@ -1,0 +1,83 @@
+#!/usr/bin/env ruby
+
+# 標準手順：特別な準備のない Rails アプリの、普段使い用の環境を用意する。
+# 途中で失敗しても、もう一度実行すれば続きから行う。
+#
+#   script/setup-standard SOURCE BRANCH LIVE SERVICE PORT MISE
+
+require_relative "live/support"
+require "securerandom"
+
+source, branch, live, service, port, mise = ARGV
+abort "Usage: script/setup-standard SOURCE BRANCH LIVE SERVICE PORT MISE" unless mise
+
+unit_path = File.join(Dir.home, ".config/systemd/user/#{service}.service")
+
+def unit_file(live:, service:, port:, mise:, tailscale:)
+  <<~UNIT
+    [Unit]
+    Description=#{service} (daily use, prepared by genkan)
+    Wants=network-online.target
+    After=network-online.target
+
+    [Service]
+    Type=simple
+    WorkingDirectory=#{live}
+    Environment=RAILS_ENV=production
+    Environment=PORT=#{port}
+    Environment=SOLID_QUEUE_IN_PUMA=true
+    Environment=GENKAN_PROCEDURE=standard
+    EnvironmentFile=-#{Live.secrets_path(service)}
+    ExecStart=#{mise} exec -- bin/rails server -b 127.0.0.1 -P %t/#{service}.pid
+    ExecStartPost=#{tailscale} serve --bg --yes --https=4#{port} localhost:#{port}
+    ExecStopPost=-#{tailscale} serve --https=4#{port} off
+    SuccessExitStatus=143
+    Restart=on-failure
+    RestartSec=10
+
+    [Install]
+    WantedBy=default.target
+  UNIT
+end
+
+tailscale = ENV["PATH"].split(File::PATH_SEPARATOR).map { File.join(it, "tailscale") }.find { File.executable?(it) }
+abort "Error: tailscale not found." unless tailscale
+
+Live.step "Preparing #{live}"
+if File.exist?(File.join(live, ".git"))
+  puts "Already exists."
+elsif File.exist?(live)
+  abort "Error: #{live} exists but is not a git worktree."
+else
+  Live.run! "git", "worktree", "add", "--detach", live, branch, chdir: source
+end
+
+source_key = File.join(source, "config/master.key")
+live_key = File.join(live, "config/master.key")
+if File.exist?(live_key)
+  puts "config/master.key already exists."
+elsif File.exist?(source_key)
+  FileUtils.cp source_key, live_key
+  File.chmod 0600, live_key
+  puts "Copied config/master.key."
+elsif !File.exist?(Live.secrets_path(service))
+  FileUtils.mkdir_p File.dirname(Live.secrets_path(service)), mode: 0700
+  File.write Live.secrets_path(service), "SECRET_KEY_BASE=#{SecureRandom.hex(64)}\n", perm: 0600
+  puts "Generated SECRET_KEY_BASE because config/master.key was not found."
+end
+
+Live.build! mise, live: live
+
+Live.step "Preparing the database"
+Live.rails_run! mise, "bin/rails", "db:prepare", live: live
+
+Live.step "Starting the #{service} service on port #{port}"
+FileUtils.mkdir_p File.dirname(unit_path)
+File.write unit_path, unit_file(live: live, service: service, port: port, mise: mise, tailscale: tailscale)
+Live.run! "systemctl", "--user", "daemon-reload", chdir: live
+Live.run! "systemctl", "--user", "enable", service, chdir: live
+Live.run! "systemctl", "--user", "restart", service, chdir: live
+Live.wait_until_healthy! service, port
+Live.warn_if_host_rejected port
+
+puts "Done: #{service} is running on port #{port}."

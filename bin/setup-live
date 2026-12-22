@@ -1,0 +1,173 @@
+#!/usr/bin/env ruby
+
+# 普段使い用の環境（本番モード）を用意する。何度実行しても同じ結果になる。
+# すでに用意できている部分は飛ばすので、おかしくなったときにもう一度実行してよい。
+#
+#   1. worktree を作り、秘密の値（SECRET_KEY_BASE）を ~/.config/genkan/secrets/genkan.env に作る
+#   2. gem のインストール、アセットのビルド、データベースの用意
+#   3. systemd のユーザーサービスを書き出して有効にし、/up で起動を確かめる
+#
+# sudo が必要な設定と Tailscale の管理コンソールでの設定は、最後に表示する。
+# 更新は bin/update-live で行う。
+
+require "fileutils"
+require "net/http"
+require "securerandom"
+
+APP_ROOT = File.expand_path("..", __dir__)
+# あとのコマンドは別のフォルダで実行するので、相対パスはここで絶対パスにしておく
+LIVE_DIR = File.expand_path(ENV.fetch("LIVE_DIR", File.join(Dir.home, "Work/genkan-live")))
+DATA_DIR = File.join(Dir.home, ".local/share/genkan")
+DATABASE_PATH = File.expand_path(ENV.fetch("DATABASE_PATH", File.join(DATA_DIR, "production.sqlite3")))
+CONFIG_DIR = File.join(Dir.home, ".config/genkan")
+SECRETS_PATH = File.join(CONFIG_DIR, "secrets/genkan.env")
+SERVICE = "genkan"
+UNIT_PATH = File.join(Dir.home, ".config/systemd/user/#{SERVICE}.service")
+PORT = ENV.fetch("LIVE_PORT", "7101")
+HEALTH_TIMEOUT_SECONDS = 30
+
+def step(message)
+  puts "== #{message}"
+end
+
+def run!(*command, env: {}, chdir: LIVE_DIR)
+  system(env, *command, chdir: chdir, exception: false) || abort("Error: failed: #{command.join(" ")}")
+end
+
+# systemd の %h（ホームフォルダ）を使って書く。今のユニットファイルと同じ書き方にするため
+def unit_path(path)
+  path.start_with?("#{Dir.home}/") ? path.sub(Dir.home, "%h") : path
+end
+
+# ExecStart の -b 127.0.0.1：本番モードの Puma は既定で 0.0.0.0 で待ち受けるため、tailnet 経由だけに絞る。
+# EnvironmentFile の env には、探す場所（GENKAN_SOURCE_DIRS）などの設定を手で書く。なくてもよい。
+# SuccessExitStatus=143：systemctl --user stop で止めると bin/dev は 143（128 + SIGTERM）で終わる。
+# これを失敗ではなく正常な停止として扱わせる。
+def unit_file(mise)
+  <<~UNIT
+    [Unit]
+    Description=Genkan (daily use, production mode, served on the tailnet)
+    Wants=network-online.target
+    After=network-online.target
+
+    [Service]
+    Type=simple
+    WorkingDirectory=#{unit_path(LIVE_DIR)}
+    Environment=RAILS_ENV=production
+    Environment=PORT=#{PORT}
+    Environment=SOLID_QUEUE_IN_PUMA=true
+    Environment=DATABASE_PATH=#{unit_path(DATABASE_PATH)}
+    EnvironmentFile=-#{unit_path(File.join(CONFIG_DIR, "env"))}
+    EnvironmentFile=#{unit_path(SECRETS_PATH)}
+    ExecStart=#{mise} exec -- bin/dev --tailscale -b 127.0.0.1
+    SuccessExitStatus=143
+    Restart=on-failure
+    RestartSec=10
+
+    [Install]
+    WantedBy=default.target
+  UNIT
+end
+
+if ARGV.include?("--help") || ARGV.include?("-h")
+  puts <<~USAGE
+    Usage: bin/setup-live
+
+    Sets up the daily-use worktree (#{LIVE_DIR}) and the #{SERVICE} service. Safe to run again.
+  USAGE
+  exit
+end
+
+# 何も変更しないうちに、続けられるかを確かめる
+mise = ENV["PATH"].split(File::PATH_SEPARATOR).map { File.join(it, "mise") }.find { File.executable?(it) }
+abort "Error: mise not found. Install mise, or write #{UNIT_PATH} by hand with your Ruby's ExecStart." unless mise
+
+if File.exist?(LIVE_DIR) && !File.exist?(File.join(LIVE_DIR, ".git"))
+  abort "Error: #{LIVE_DIR} exists but is not a git worktree"
+end
+
+step "Preparing the worktree"
+if File.exist?(LIVE_DIR)
+  puts "#{LIVE_DIR} already exists."
+else
+  run! "git", "worktree", "add", "--detach", LIVE_DIR, "master", chdir: APP_ROOT
+end
+
+if File.exist?(SECRETS_PATH)
+  puts "#{SECRETS_PATH} already exists."
+else
+  FileUtils.mkdir_p(File.dirname(SECRETS_PATH), mode: 0700)
+  File.write(SECRETS_PATH, "SECRET_KEY_BASE=#{SecureRandom.hex(64)}\n", perm: 0600)
+  puts "Wrote #{SECRETS_PATH}"
+end
+
+rails_env = {
+  "RAILS_ENV" => "production",
+  "DATABASE_PATH" => DATABASE_PATH,
+  "SECRET_KEY_BASE_DUMMY" => "1",
+  "BUNDLE_GEMFILE" => File.join(LIVE_DIR, "Gemfile")
+}
+
+step "Installing gems"
+unless system(rails_env, "bundle", "check", chdir: LIVE_DIR, out: File::NULL)
+  run! "bundle", "install", env: rails_env
+end
+
+step "Building assets"
+run! "bin/rails", "assets:precompile", env: rails_env
+
+step "Preparing the database"
+FileUtils.mkdir_p(File.dirname(DATABASE_PATH))
+run! "bin/rails", "db:prepare", env: rails_env
+
+step "Installing the #{SERVICE} service"
+unit = unit_file(mise)
+unit_changed = !File.exist?(UNIT_PATH) || File.read(UNIT_PATH) != unit
+if unit_changed
+  FileUtils.mkdir_p(File.dirname(UNIT_PATH))
+  # 手で編集した内容や前回の環境変数の値を、あとから確かめられるように残す
+  if File.exist?(UNIT_PATH)
+    FileUtils.cp(UNIT_PATH, "#{UNIT_PATH}.bak")
+    puts "Backed up the previous unit file to #{UNIT_PATH}.bak"
+  end
+  File.write(UNIT_PATH, unit)
+  run! "systemctl", "--user", "daemon-reload"
+  puts "Wrote #{UNIT_PATH}"
+else
+  puts "#{UNIT_PATH} is up to date."
+end
+
+run! "systemctl", "--user", "enable", SERVICE
+if system("systemctl", "--user", "is-active", "--quiet", SERVICE)
+  if unit_changed
+    run! "systemctl", "--user", "restart", SERVICE
+    puts "Restarted #{SERVICE} to apply the new unit file."
+  else
+    puts "#{SERVICE} is already running."
+  end
+else
+  run! "systemctl", "--user", "start", SERVICE
+end
+
+deadline = Time.now + HEALTH_TIMEOUT_SECONDS
+loop do
+  response = Net::HTTP.get_response(URI("http://127.0.0.1:#{PORT}/up")) rescue nil
+  break if response.is_a?(Net::HTTPSuccess)
+
+  if Time.now > deadline
+    abort "Error: the server did not become healthy within #{HEALTH_TIMEOUT_SECONDS} seconds. " \
+          "See: journalctl --user -u #{SERVICE} -n 50"
+  end
+  sleep 1
+end
+
+puts "Done: #{SERVICE} is running on port #{PORT}."
+
+linger = IO.popen([ "loginctl", "show-user", ENV.fetch("USER"), "-p", "Linger", "--value" ], err: File::NULL, &:read).strip
+puts <<~NOTES
+
+  Manual steps (only once per machine, if not done yet):
+  - In the Tailscale admin console, enable Serve and HTTPS Certificates.
+  - Let your user run tailscale serve: sudo tailscale set --operator=$USER
+NOTES
+puts "- To start #{SERVICE} at boot without logging in: sudo loginctl enable-linger $USER" unless linger == "yes"

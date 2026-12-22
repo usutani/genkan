@@ -1,0 +1,11 @@
+<ul class="operation-list">
+  <% operations.each do |operation| %>
+    <li class="operation operation--<%= operation.status %>">
+      <%= link_to app_operation_path(operation.app_id, operation), class: "operation__link" do %>
+        <span class="operation__time"><%= local_time(operation.started_at) %></span>
+        <span class="operation__kind"><%= operation.kind_name %></span>
+        <span class="operation__status"><%= operation_status_name(operation) %></span>
+      <% end %>
+    </li>
+  <% end %>
+</ul>

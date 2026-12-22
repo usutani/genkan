@@ -1,0 +1,97 @@
+require "test_helper"
+
+class AppsControllerTest < ActionDispatch::IntegrationTest
+  test "管理の一覧" do
+    Unit.any_instance.stubs(:healthy?).returns(false)
+    get apps_path
+
+    assert_response :success
+    assert_select ".app-card", 2
+    assert_select ".app-card--alert .status--unresponsive", 1
+  end
+
+  test "詳細" do
+    get app_path(apps(:shopping))
+
+    assert_response :success
+    assert_select "form[action='#{app_run_path(apps(:shopping))}'] button", text: "停止"
+  end
+
+  test "genkan 自身には停止を出さない" do
+    @units["genkan"] = { "ActiveState" => "active", "Environment" => "PORT=7101" }
+    get app_path(apps(:genkan))
+
+    assert_select "button", text: "再起動"
+    assert_select "button", text: "停止", count: 0
+  end
+
+  test "候補の一覧と確認画面" do
+    path = create_source
+    create_source "old", files: { "package.json" => "{}" }
+
+    with_source_directories(work) do
+      get new_app_path
+      assert_select ".source", 2
+      assert_select ".source--unavailable .source__reason", text: /Node\.js/
+
+      get new_app_path(source: path)
+      assert_select "input[name='app[name]'][value='notes']"
+      assert_select ".facts__value", text: "7202"
+    end
+  end
+
+  test "稼働中のものを追加すると玄関に戻る" do
+    source = create_live_source
+    @units["notes"] = { "ActiveState" => "active", "WorkingDirectory" => work.join("notes-live").to_s, "Environment" => "PORT=3301" }
+
+    with_source_directories(work) { post apps_path, params: { app: { source: source, name: "メモ" } } }
+
+    assert_redirected_to root_path
+    assert App.find_by!(service: "notes").added?
+  end
+
+  test "まだ動いていないものを追加すると進み具合を表示する" do
+    source = create_source
+    with_source_directories(work) { post apps_path, params: { app: { source: source, name: "メモ" } } }
+
+    app = App.find_by!(service: "notes")
+    assert_redirected_to app_operation_path(app, app.operations.sole)
+    follow_redirect!
+    assert_select "[data-controller=refresh]"
+  end
+
+  test "追加できないものや、一覧にないフォルダは追加しない" do
+    source = create_source(files: { "package.json" => "{}" })
+
+    with_source_directories(work) do
+      assert_no_difference -> { App.count } do
+        post apps_path, params: { app: { source: source, name: "メモ" } }
+        assert_redirected_to new_app_path
+
+        post apps_path, params: { app: { source: "/etc", name: "メモ" } }
+        assert_response :not_found
+      end
+    end
+    assert_nil launched_command
+  end
+
+  test "名前と表示を変える" do
+    get edit_app_path(apps(:shopping))
+    assert_response :success
+
+    patch app_path(apps(:shopping)), params: { app: { name: "買い物", hidden: "1" } }
+    assert_equal [ "買い物", true ], apps(:shopping).reload.values_at(:name, :hidden)
+
+    patch app_path(apps(:shopping)), params: { app: { name: "" } }
+    assert_response :unprocessable_entity
+    assert_select ".flash--alert", text: "表示名を入力してください"
+  end
+
+  test "一覧から外してもサービスには触れない" do
+    delete app_path(apps(:shopping))
+
+    assert_redirected_to apps_path
+    assert_not App.exists?(service: "shopping")
+    assert_no_command "systemctl", "--user", "stop"
+  end
+end

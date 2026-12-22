@@ -1,0 +1,23 @@
+#!/usr/bin/env ruby
+
+# コマンドを実行し、終了コードをファイルに書く。genkan のプロセスから切り離した操作（systemd-run）の外側で使う。
+#
+#   script/detached STATUS_FILE COMMAND [ARG...]
+
+status_path, *command = ARGV
+abort "Usage: script/detached STATUS_FILE COMMAND [ARG...]" if command.empty?
+
+$stdout.sync = true
+code = begin
+  pid = Process.spawn(*command, in: File::NULL)
+  status = Process.wait2(pid).last
+  status.exitstatus || 128 + status.termsig
+rescue SystemCallError => error
+  puts "Error: #{error.message}"
+  127
+end
+
+# 書きかけを読まれないように、別名で書いてから置き換える
+File.write("#{status_path}.tmp", code.to_s)
+File.rename("#{status_path}.tmp", status_path)
+exit code

@@ -1,0 +1,23 @@
+<li class="<%= class_names("app-card", "app-card--alert": status.in?(%w[ failed unresponsive ])) %>">
+  <%= link_to app_path(app), class: "app-card__link" do %>
+    <%= app_icon(app) %>
+    <span class="app-card__body">
+      <span class="app-card__name"><%= app.name %></span>
+      <%= status_tag status %>
+      <% if app.pending_count.positive? %>
+        <span class="app-card__pending">未反映 <%= app.pending_count %>件</span>
+      <% end %>
+      <span class="app-card__detail">
+        <%= app.live_commit&.short_sha || "不明" %>
+        ・バックアップ <%= local_time(app.backups.first&.created_at) %>
+        <% if app.backup_stale? %><strong class="app-card__warning">毎日のバックアップが途切れています</strong><% end %>
+      </span>
+    </span>
+  <% end %>
+  <div class="app-card__order">
+    <%= button_to "↑", app_position_path(app), method: :patch, params: { position: index - 1 }, disabled: index.zero?,
+          class: "app-card__move", aria: { label: "#{app.name}を上へ" } %>
+    <%= button_to "↓", app_position_path(app), method: :patch, params: { position: index + 1 }, disabled: last,
+          class: "app-card__move", aria: { label: "#{app.name}を下へ" } %>
+  </div>
+</li>

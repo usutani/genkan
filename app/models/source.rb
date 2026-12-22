@@ -1,0 +1,149 @@
+# 追加できる自作アプリの候補。探す場所の直下と、稼働中のサービスから見つける。
+class Source
+  NAME_FORMAT = /\A[a-z0-9][a-z0-9_-]*\z/
+  EXTERNAL_SERVICES = { "pg" => "PostgreSQL", "mysql2" => "MySQL", "trilogy" => "MySQL", "redis" => "Redis" }
+
+  attr_reader :path, :unit
+
+  class << self
+    # 追加済みのものは除く
+    def all
+      units = Unit.all.index_by { Repository.new(it.live_path).source_path }.except(nil)
+      added = App.added.pluck(:source_path)
+
+      (repositories | units.keys).reject { it.to_s.in?(added) }.map { new(it, unit: units[it]) }.sort_by(&:service)
+    end
+
+    # 一覧にあるものだけを対象にし、画面から任意のフォルダを指定できないようにする
+    def find(path)
+      all.find { it.path.to_s == path } or raise ActiveRecord::RecordNotFound
+    end
+
+    def directories
+      ENV.fetch("GENKAN_SOURCE_DIRS", File.join(Dir.home, "Work")).split(":").compact_blank.map { Pathname(it).expand_path }
+    end
+
+    private
+      # worktree の .git はファイルなので、普段使い用フォルダはここで除かれる
+      def repositories
+        directories.select(&:directory?).flat_map(&:children).select do |path|
+          path.join(".git").directory? && path.join("bin/rails").file? && path.join("Gemfile.lock").file?
+        end
+      end
+  end
+
+  def initialize(path, unit: nil)
+    @path = path
+    @unit = unit
+  end
+
+  # すでに普段使い用のサービスがある
+  def live?
+    unit.present?
+  end
+
+  def service
+    unit&.name || path.basename.to_s
+  end
+
+  def name
+    manifest_name || path.basename.to_s
+  end
+
+  def branch
+    repository.default_branch
+  end
+
+  def procedure
+    if live?
+      unit.environment["GENKAN_PROCEDURE"] == "standard" ? "standard" : "custom"
+    else
+      path.join("bin/setup-live").file? ? "custom" : "standard"
+    end
+  end
+
+  def standard?
+    procedure == "standard"
+  end
+
+  def port
+    live? ? unit.port : (@port ||= Port.next_available if standard?)
+  end
+
+  def addable?
+    problems.empty?
+  end
+
+  # 追加できない理由
+  def problems
+    @problems ||= if live?
+      live_problems
+    else
+      [ *common_problems, *(standard_problems if standard?) ]
+    end
+  end
+
+  # 追加はできるが、知らせておくこと
+  def warnings
+    if !live? && standard? && path.join("config/credentials.yml.enc").file? && !path.join("config/master.key").file?
+      [ "config/master.key がありません。credentials の値を使っている場合は、先に置いてください。" ]
+    else
+      []
+    end
+  end
+
+  private
+    def repository
+      @repository ||= Repository.new(path)
+    end
+
+    def live_problems
+      [ ("サービスに PORT の設定がありません" unless unit.port) ].compact
+    end
+
+    def common_problems
+      [
+        ("フォルダ名に使えるのは、英小文字・数字・- ・_ だけです" unless path.basename.to_s.match?(NAME_FORMAT)),
+        ("同じ名前のサービスがすでにあります" if conflicting_service?),
+        ("コミットがありません" unless branch && repository.commit?("refs/heads/#{branch}"))
+      ].compact
+    end
+
+    # 途中で失敗した追加をやり直すときは、自分の作りかけのサービスがあってもよい
+    def conflicting_service?
+      Unit.new(service).exists? && !App.exists?(service: service, source_path: path.to_s)
+    end
+
+    def standard_problems
+      [
+        *external_service_problems,
+        database_problem,
+        ("Node.js のビルドが必要です（package.json）" if path.join("package.json").file?),
+        ("割り当てられるポートがありません" unless port)
+      ].compact
+    end
+
+    def external_service_problems
+      gems = path.join("Gemfile.lock").read.scan(/^ {4}(\S+) \(/).flatten
+      EXTERNAL_SERVICES.values_at(*gems).compact.uniq.map { "#{it} を使っています" }
+    end
+
+    def database_problem
+      databases = DatabaseConfiguration.new(path).production
+
+      if databases.blank?
+        "config/database.yml の本番の設定を読めません"
+      elsif databases.any? { it["adapter"] != "sqlite3" }
+        "SQLite 以外のデータベースを使っています"
+      elsif databases.any? { !it["database"].to_s.start_with?("storage/") }
+        "データベースが storage/ の下にありません"
+      elsif databases.none? { it["database"] == "storage/production.sqlite3" }
+        "本体のデータベースが storage/production.sqlite3 ではありません"
+      end
+    end
+
+    def manifest_name
+      manifest = path.join("app/views/pwa/manifest.json.erb")
+      manifest.read[/"name":\s*"([^"<]+)"/, 1] if manifest.file?
+    end
+end

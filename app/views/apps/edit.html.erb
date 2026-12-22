@@ -1,0 +1,20 @@
+<% content_for :title, "#{@app.name}の設定" %>
+
+<h1 class="page-header__title"><%= @app.name_was %>の設定</h1>
+
+<%= form_with model: @app, class: "form" do |form| %>
+  <% if @app.errors.any? %>
+    <p class="flash flash--alert" role="alert"><%= @app.errors.full_messages.to_sentence %></p>
+  <% end %>
+  <%= form.label :name, "表示名", class: "form__label" %>
+  <%= form.text_field :name, class: "form-input", required: true %>
+  <label class="form__check"><%= form.check_box :hidden %> 玄関に表示しない</label>
+  <%= form.submit "保存", class: "button button--primary" %>
+<% end %>
+
+<section class="section">
+  <h2 class="section__title">一覧から外す</h2>
+  <p class="section__note">genkan の表示から外すだけです。サービス、フォルダ、データはそのまま残り、あとでまた追加できます。</p>
+  <%= button_to "一覧から外す", @app, method: :delete, class: "button button--danger-ghost",
+        data: { turbo_confirm: "#{@app.name_was}を一覧から外しますか？ 操作の履歴は消えます。" } %>
+</section>

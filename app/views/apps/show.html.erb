@@ -1,0 +1,59 @@
+<% content_for :title, @app.name %>
+
+<div class="page-header">
+  <h1 class="page-header__title"><%= @app.name %></h1>
+  <%= status_tag app_status(@app) %>
+</div>
+
+<div class="actions">
+  <% if @app.running? %>
+    <%= link_to "開く", launch_url_for(@app), class: "button button--primary", data: { turbo: false } %>
+  <% end %>
+  <% if @app.upgradable? %>
+    <%= link_to "更新", new_app_upgrade_path(@app), class: "button button--secondary" %>
+  <% end %>
+  <% if @app.status == "stopped" || @app.status == "failed" %>
+    <%= button_to "起動", app_run_path(@app), class: "button button--secondary", data: { turbo_submits_with: "起動しています…" } %>
+  <% else %>
+    <%= button_to "再起動", app_restart_path(@app), class: "button button--secondary", data: { turbo_submits_with: "再起動しています…" } %>
+    <% if @app.stoppable? %>
+      <%= button_to "停止", app_run_path(@app), method: :delete, class: "button button--danger-ghost",
+            data: { turbo_confirm: "#{@app.name}を停止しますか？ 次に PC を起動したときは、また動きます。", turbo_submits_with: "停止しています…" } %>
+    <% end %>
+  <% end %>
+</div>
+
+<dl class="facts">
+  <dt class="facts__term">動いているコミット</dt>
+  <dd class="facts__value">
+    <% if commit = @app.live_commit %>
+      <%= commit.short_sha %> <%= commit.subject %>（<%= local_time(commit.committed_at) %>）
+    <% else %>
+      不明
+    <% end %>
+  </dd>
+  <dt class="facts__term">普段使い用フォルダ</dt>
+  <dd class="facts__value"><%= home_path(@app.live_path) %></dd>
+  <dt class="facts__term">開発用フォルダ</dt>
+  <dd class="facts__value"><%= home_path(@app.source_path) %></dd>
+  <dt class="facts__term">ポート</dt>
+  <dd class="facts__value"><%= @app.port || "不明" %></dd>
+  <dt class="facts__term">最終バックアップ</dt>
+  <dd class="facts__value"><%= local_time(@app.backups.first&.created_at) %></dd>
+</dl>
+
+<ul class="link-list">
+  <li><%= link_to "ログ", app_log_path(@app), class: "link-list__link" %></li>
+  <li><%= link_to "バックアップ", app_backups_path(@app), class: "link-list__link" %></li>
+  <li><%= link_to "名前と表示の設定", edit_app_path(@app), class: "link-list__link" %></li>
+</ul>
+
+<section class="section">
+  <h2 class="section__title">最近の操作</h2>
+  <% if @operations.any? %>
+    <%= render "apps/operations/list", operations: @operations %>
+    <p><%= link_to "すべての操作", app_operations_path(@app) %></p>
+  <% else %>
+    <p class="section__note">まだありません。</p>
+  <% end %>
+</section>

@@ -1,0 +1,731 @@
+/* ==========================================================================
+   Base
+   ========================================================================== */
+
+:root {
+  --color-bg: #ffffff;
+  --color-surface: #f5f5f3;
+  --color-surface-muted: #ecece8;
+  --color-text: #1d1d1b;
+  --color-text-muted: #66665f;
+  --color-border: #e2e2dc;
+  --color-border-strong: #c9c9c1;
+  --color-accent: #2b4c7e;
+  --color-accent-hover: #213b63;
+  --color-accent-soft: #e4ebf5;
+  --color-on-accent: #ffffff;
+  --color-success: #2f7d4f;
+  --color-warning: #96600a;
+  --color-danger: #c0392b;
+  --color-danger-soft: #fbe7e4;
+  --color-focus: #2b4c7e;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 12%);
+  --font-sans: system-ui, -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+    "Noto Sans JP", "Yu Gothic", sans-serif;
+  --container-width: 44rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #161615;
+    --color-surface: #222220;
+    --color-surface-muted: #2c2c29;
+    --color-text: #ecece6;
+    --color-text-muted: #9a9a92;
+    --color-border: #34342f;
+    --color-border-strong: #4a4a44;
+    --color-accent: #8fb3e8;
+    --color-accent-hover: #abc7f0;
+    --color-accent-soft: #22324a;
+    --color-on-accent: #161615;
+    --color-success: #5cc086;
+    --color-warning: #e0a94a;
+    --color-danger: #ef6f5f;
+    --color-danger-soft: #3f2420;
+    --color-focus: #8fb3e8;
+    --shadow-sm: 0 1px 3px rgb(0 0 0 / 40%);
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light dark;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+h1,
+h2,
+p,
+dl,
+dd,
+pre,
+ol,
+ul,
+form {
+  margin: 0;
+}
+
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--color-accent);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.container {
+  width: 100%;
+  max-width: var(--container-width);
+  margin: 0 auto;
+  padding: 1rem 1rem calc(2rem + env(safe-area-inset-bottom));
+}
+
+/* ==========================================================================
+   Site header
+   ========================================================================== */
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-bg);
+}
+
+.site-header__inner {
+  display: flex;
+  max-width: var(--container-width);
+  margin: 0 auto;
+  padding: max(0.4rem, env(safe-area-inset-top)) 0.5rem 0.4rem;
+  gap: 0.25rem;
+}
+
+.site-header__link {
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-md);
+  color: var(--color-text-muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.site-header__link--current {
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+/* ==========================================================================
+   Page header
+   ========================================================================== */
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.page-header__title {
+  font-size: 1.4rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   Buttons
+   ========================================================================== */
+
+.button {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button--primary {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.button--primary:hover {
+  background: var(--color-accent-hover);
+}
+
+.button--secondary {
+  border-color: var(--color-border-strong);
+  background: var(--color-bg);
+  color: var(--color-text);
+}
+
+.button--secondary:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.button--danger-ghost {
+  background: transparent;
+  color: var(--color-danger);
+}
+
+.button--danger-ghost:hover {
+  background: var(--color-danger-soft);
+}
+
+.button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   Flash messages
+   ========================================================================== */
+
+.flash {
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  font-weight: 600;
+}
+
+.flash--alert {
+  border-color: var(--color-danger);
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+/* ==========================================================================
+   Empty state
+   ========================================================================== */
+
+.empty-state {
+  padding: 2rem 0;
+  text-align: center;
+}
+
+.empty-state__description {
+  color: var(--color-text-muted);
+}
+
+/* ==========================================================================
+   Actions（ボタンの並び）
+   ========================================================================== */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 1rem 0;
+  gap: 0.5rem;
+}
+
+/* ==========================================================================
+   App icon
+   ========================================================================== */
+
+.app-icon {
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  flex: none;
+  place-items: center;
+  border-radius: 22%;
+  object-fit: cover;
+}
+
+.app-icon--initial {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   Launcher（玄関）
+   ========================================================================== */
+
+.launcher {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 1rem 0.5rem;
+}
+
+.launcher__link {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.75rem 0.25rem;
+  border-radius: var(--radius-md);
+  color: var(--color-text);
+  text-align: center;
+  text-decoration: none;
+  gap: 0.4rem;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.launcher__link:hover {
+  background: var(--color-surface);
+}
+
+.launcher__link .app-icon {
+  width: 4.5rem;
+  height: 4.5rem;
+}
+
+.launcher__name {
+  font-size: 0.9rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.launcher__item--stopped .app-icon {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+
+/* ==========================================================================
+   Status（稼働状態）
+   ========================================================================== */
+
+.status {
+  display: inline-block;
+  padding: 0.1rem 0.6rem;
+  border: 1px solid currentcolor;
+  border-radius: 999px;
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.status--running {
+  color: var(--color-success);
+}
+
+.status--starting {
+  color: var(--color-warning);
+}
+
+.status--failed,
+.status--unresponsive {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+/* ==========================================================================
+   App card（管理の一覧）
+   ========================================================================== */
+
+.card-list {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.app-card {
+  display: flex;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.app-card--alert {
+  border-color: var(--color-danger);
+}
+
+.app-card__link {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  padding: 0.8rem;
+  color: var(--color-text);
+  text-decoration: none;
+  gap: 0.8rem;
+}
+
+.app-card__body {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.5rem;
+}
+
+.app-card__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.app-card__pending {
+  color: var(--color-accent);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.app-card__detail {
+  flex-basis: 100%;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.app-card__warning {
+  display: block;
+  color: var(--color-danger);
+}
+
+.app-card__order {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.app-card__move {
+  width: 44px;
+  height: 36px;
+  border: 0;
+  background: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.app-card__move:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+/* ==========================================================================
+   Source（追加できるアプリの候補）
+   ========================================================================== */
+
+.source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.8rem;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  gap: 0.8rem;
+}
+
+.source__body {
+  display: grid;
+  min-width: 0;
+}
+
+.source__name {
+  font-weight: 600;
+}
+
+.source__path,
+.source__state,
+.source__reason {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.source--unavailable .source__name {
+  color: var(--color-text-muted);
+}
+
+.source--unavailable .source__reason {
+  color: var(--color-danger);
+}
+
+/* ==========================================================================
+   Section, facts, links（詳細）
+   ========================================================================== */
+
+.section {
+  margin-top: 2rem;
+}
+
+.section__title {
+  margin-bottom: 0.5rem;
+  font-size: 1.1rem;
+}
+
+.section__note {
+  margin: 0.5rem 0;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+.facts {
+  display: grid;
+  width: 100%;
+  grid-template-columns: max-content minmax(0, 1fr);
+  margin: 1rem 0;
+  gap: 0.4rem 1rem;
+}
+
+.facts__term {
+  color: var(--color-text-muted);
+}
+
+.facts__value {
+  overflow-wrap: anywhere;
+}
+
+.link-list {
+  border-top: 1px solid var(--color-border);
+}
+
+.link-list__link {
+  display: block;
+  padding: 0.7rem 0.25rem;
+  border-bottom: 1px solid var(--color-border);
+  text-decoration: none;
+}
+
+/* ==========================================================================
+   Commit（更新の内容）
+   ========================================================================== */
+
+.commit-list {
+  margin: 1rem 0;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.commit {
+  display: grid;
+  padding: 0.6rem 0.8rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.commit:last-child {
+  border-bottom: 0;
+}
+
+.commit__subject {
+  overflow-wrap: anywhere;
+}
+
+.commit__detail {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.commit__badge {
+  padding: 0 0.4rem;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.commit--blocked .commit__subject {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+
+/* ==========================================================================
+   Operation（操作の履歴）
+   ========================================================================== */
+
+.operation__link {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  text-decoration: none;
+  gap: 0.8rem;
+}
+
+.operation__time {
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+.operation__status {
+  margin-left: auto;
+  color: var(--color-success);
+  font-weight: 600;
+}
+
+.operation__message {
+  overflow-wrap: anywhere;
+}
+
+.operation--processing .operation__status {
+  color: var(--color-warning);
+}
+
+.operation--failed .operation__status {
+  color: var(--color-danger);
+}
+
+.operation--detail {
+  margin: 1rem 0;
+}
+
+.operation--detail .operation__status {
+  font-size: 1.2rem;
+}
+
+/* ==========================================================================
+   Backup
+   ========================================================================== */
+
+.backup {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: baseline;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--color-border);
+  gap: 0 0.8rem;
+}
+
+.backup__kind {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.backup__name {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.backup__size {
+  text-align: right;
+}
+
+/* ==========================================================================
+   Log（ログと出力）
+   ========================================================================== */
+
+.log {
+  max-height: 70vh;
+  overflow: auto;
+  margin: 0.5rem 0;
+  padding: 0.8rem;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ==========================================================================
+   Help
+   ========================================================================== */
+
+.help {
+  margin-top: 1.5rem;
+}
+
+.help__summary {
+  padding: 0.5rem 0;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   Forms
+   ========================================================================== */
+
+.form-input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  font-size: max(1rem, 16px); /* iOS で入力時に拡大されないように */
+}
+
+.form-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.form-input:focus {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+  outline: none;
+}
+
+.form {
+  display: grid;
+  justify-items: start;
+  margin-top: 1rem;
+  gap: 0.6rem;
+}
+
+.form__label {
+  font-weight: 600;
+}
+
+.form__check {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* ==========================================================================
+   Responsive
+   ========================================================================== */
+
+@media (max-width: 30rem) {
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .facts__value {
+    margin-bottom: 0.6rem;
+  }
+}

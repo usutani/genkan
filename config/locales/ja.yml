@@ -1,0 +1,18 @@
+ja:
+  activerecord:
+    attributes:
+      app:
+        name: 表示名
+  errors:
+    format: "%{attribute}%{message}"
+    messages:
+      blank: を入力してください
+  number:
+    format:
+      delimiter: ","
+      separator: "."
+  support:
+    array:
+      words_connector: "、"
+      two_words_connector: "、"
+      last_word_connector: "、"

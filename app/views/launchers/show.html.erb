@@ -1,0 +1,27 @@
+<h1 class="visually-hidden">玄関</h1>
+
+<% if @apps.any? %>
+  <ul class="launcher">
+    <% @apps.each do |app| %>
+      <li class="<%= class_names("launcher__item", "launcher__item--stopped": !app.running?) %>">
+        <% if app.running? %>
+          <%= link_to launch_url_for(app), class: "launcher__link", data: { turbo: false } do %>
+            <%= app_icon(app) %>
+            <span class="launcher__name"><%= app.name %></span>
+          <% end %>
+        <% else %>
+          <%= link_to app_path(app), class: "launcher__link" do %>
+            <%= app_icon(app) %>
+            <span class="launcher__name"><%= app.name %></span>
+            <%= status_tag app.status %>
+          <% end %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+<% else %>
+  <div class="empty-state">
+    <p class="empty-state__description">アプリがまだありません。</p>
+    <%= link_to "アプリを追加", new_app_path, class: "button button--primary" %>
+  </div>
+<% end %>

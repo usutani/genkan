@@ -1,0 +1,22 @@
+<% content_for :title, "#{@app.name}のバックアップ" %>
+
+<div class="page-header">
+  <h1 class="page-header__title"><%= link_to @app.name, @app %>のバックアップ</h1>
+  <%= button_to "今すぐバックアップ", app_backups_path(@app), class: "button button--primary", data: { turbo_submits_with: "作成しています…" } %>
+</div>
+<p class="section__note">保存先：<%= home_path(@app.backup_directory) %>。復元は PC で行います。手動のバックアップは最新<%= Backup::MANUAL_TO_KEEP %>件を残します。</p>
+
+<% if @app.backups.any? %>
+  <ul class="backup-list">
+    <% @app.backups.each do |backup| %>
+      <li class="backup">
+        <span class="backup__time"><%= local_time(backup.created_at) %></span>
+        <span class="backup__kind"><%= backup.kind %></span>
+        <span class="backup__name"><%= backup.name %></span>
+        <span class="backup__size"><%= number_with_delimiter((backup.size / 1024.0).ceil) %> KB</span>
+      </li>
+    <% end %>
+  </ul>
+<% else %>
+  <p>まだありません。</p>
+<% end %>
