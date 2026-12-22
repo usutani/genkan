@@ -1,0 +1,57 @@
+#!/usr/bin/env ruby
+
+# 普段使いのデータ（今の DB かバックアップ）で、開発用の DB を置き換える。FROM は読むだけ。
+#
+#   script/pull-live SOURCE FROM DEVELOPMENT_DATABASE MISE
+
+require_relative "live/support"
+
+SAVED_TO_KEEP = 5
+
+source, from, database, mise = ARGV
+abort "Usage: script/pull-live SOURCE FROM DEVELOPMENT_DATABASE MISE" unless mise
+
+def copy_database(from, to, chdir:)
+  Live.run! "sqlite3", from, "VACUUM INTO '#{to.gsub("'", "''")}'", chdir: chdir
+end
+
+development = { "RAILS_ENV" => "development", "BUNDLE_GEMFILE" => File.join(source, "Gemfile") }
+
+# DB を置き換える前に、開発用の Rails が起動することを確かめる
+Live.step "Checking that the app boots in development"
+Live.run! mise, "exec", "--", "bin/rails", "runner", "true", chdir: source, env: development
+
+Live.step "Saving the current development database"
+if File.exist?(database)
+  saved = File.join(File.dirname(database), "development-before-pull-#{Time.now.strftime("%Y%m%d-%H%M%S")}.sqlite3")
+  copy_database database, saved, chdir: source
+  puts saved
+  Dir.glob("development-before-pull-*.sqlite3", base: File.dirname(database)).sort.reverse.drop(SAVED_TO_KEEP)
+    .each { |name| File.delete(File.join(File.dirname(database), name)) }
+else
+  puts "No development database yet."
+end
+
+Live.step "Copying #{from}"
+FileUtils.mkdir_p File.dirname(database)
+temporary = "#{database}.pull-tmp"
+FileUtils.rm_f temporary
+copy_database from, temporary, chdir: source
+FileUtils.rm_f [ "#{database}-wal", "#{database}-shm" ]
+File.rename temporary, database
+
+# マイグレーションは db/schema.rb なども書き直す。作業中のファイルを変えないように、元の内容に戻す
+schema_pattern = File.join(source, "db/*{schema.rb,structure.sql}")
+schemas = Dir.glob(schema_pattern).to_h { |path| [ path, File.binread(path) ] }
+begin
+  Live.step "Marking it as the development database"
+  Live.run! mise, "exec", "--", "bin/rails", "db:environment:set", chdir: source, env: development
+
+  Live.step "Migrating the database"
+  Live.run! mise, "exec", "--", "bin/rails", "db:migrate", chdir: source, env: development
+ensure
+  (Dir.glob(schema_pattern) - schemas.keys).each { |path| File.delete(path) }
+  schemas.each { |path, content| File.binwrite(path, content) unless File.exist?(path) && File.binread(path) == content }
+end
+
+puts "Done: the development database now has the data from #{from}."

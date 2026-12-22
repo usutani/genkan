@@ -1,0 +1,28 @@
+<% content_for :title, "#{@app.name}のデータを開発用にコピー" %>
+
+<h1 class="page-header__title"><%= link_to @app.name, @app %>のデータを開発用にコピー</h1>
+
+<p class="section__note">普段使いのデータで、開発用の DB を置き換えます。普段使いのデータは変わりません。</p>
+
+<% if @app.data_pull_blocker %>
+  <p class="flash flash--alert">コピーできません：<%= @app.data_pull_blocker %></p>
+<% end %>
+
+<%= form_with url: app_pull_path(@app), class: "form" do |form| %>
+  <fieldset class="form__choices">
+    <legend class="form__label">コピーするデータ</legend>
+    <label class="form__check"><%= form.radio_button :backup, "", checked: true %> 今のデータ</label>
+    <% @app.backups.each do |backup| %>
+      <label class="form__check"><%= form.radio_button :backup, backup.name, checked: false %> <%= local_time(backup.created_at) %> のバックアップ（<%= backup.kind %>）</label>
+    <% end %>
+  </fieldset>
+
+  <% if path = @app.development_database.path %>
+    <p class="section__note">置き換える DB：<%= home_path(path) %><br>今の開発用の DB は、同じフォルダの development-before-pull-*.sqlite3 に残します（最新5件）。添付ファイルはコピーしません。</p>
+  <% end %>
+
+  <div class="actions">
+    <%= form.submit "開発用にコピーする", class: "button button--primary", disabled: @app.data_pull_blocker.present?, data: { turbo_submits_with: "始めています…" } %>
+    <%= link_to "戻る", @app, class: "button button--secondary" %>
+  </div>
+<% end %>

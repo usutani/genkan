@@ -714,6 +714,13 @@ a {
   font-weight: 600;
 }
 
+.form__choices {
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
 .form__check {
   display: flex;
   min-height: 42px;

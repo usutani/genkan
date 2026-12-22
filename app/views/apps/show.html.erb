@@ -52,6 +52,7 @@
 <ul class="link-list">
   <li><%= link_to "ログ", app_log_path(@app), class: "link-list__link" %></li>
   <li><%= link_to "バックアップ", app_backups_path(@app), class: "link-list__link" %></li>
+  <li><%= link_to "データを開発用にコピー", new_app_pull_path(@app), class: "link-list__link" %></li>
   <li><%= link_to "設定", edit_app_path(@app), class: "link-list__link" %></li>
 </ul>
 

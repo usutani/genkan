@@ -2,23 +2,32 @@
 class Source::DatabaseConfiguration
   SCRIPT = <<~RUBY
     require "erb"; require "json"; require "yaml"
-    puts YAML.load(ERB.new(File.read("config/database.yml")).result, aliases: true).fetch("production").to_json
+    puts YAML.load(ERB.new(File.read("config/database.yml")).result, aliases: true).fetch(ARGV.first).to_json
   RUBY
 
   def initialize(path)
     @path = path
   end
 
-  # 本番の設定を、データベースごとの配列で返す。読めなければ nil
+  # 設定を、データベースごとの配列で返す。読めなければ nil
   def production
-    output, status = Open3.capture2({ "PATH" => "/usr/bin:/bin" }, RbConfig.ruby, "-e", SCRIPT,
-      chdir: @path.to_s, err: File::NULL, unsetenv_others: true)
-
-    if status.success?
-      configuration = JSON.parse(output)
-      configuration.values.all?(Hash) ? configuration.values : [ configuration ]
-    end
-  rescue JSON::ParserError, SystemCallError
-    nil
+    read "production"
   end
+
+  def development
+    read "development"
+  end
+
+  private
+    def read(environment)
+      output, status = Open3.capture2({ "PATH" => "/usr/bin:/bin" }, RbConfig.ruby, "-e", SCRIPT, environment,
+        chdir: @path.to_s, err: File::NULL, unsetenv_others: true)
+
+      if status.success?
+        configuration = JSON.parse(output)
+        configuration.values.all?(Hash) ? configuration.values : [ configuration ]
+      end
+    rescue JSON::ParserError, SystemCallError
+      nil
+    end
 end

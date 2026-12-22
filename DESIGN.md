@@ -23,6 +23,8 @@
 
 ## 1. 要件
 
+**目的：自作アプリごとに重複している普段使いの機能を、genkan にまとめる。** 用意（`bin/setup-live`）、更新（`bin/update-live`）、開発用へのデータのコピー（`bin/pull-live`）、tailnet への公開を genkan が受け持ち、自作アプリからはなくしていく。専用手順は、移行が済むまでのもの。
+
 - 手元の開発用フォルダから、自作アプリを追加できる。普段使い用の環境（本番モード）がまだなければ用意する。
 - ダッシュボードで状態を見て、起動・停止・再起動、更新、ログの閲覧、バックアップの管理ができる。
 - ランチャーから追加済みの自作アプリを開ける。スマートフォンと PC の両方で使う。
@@ -41,6 +43,7 @@
 | 4 | 自作アプリを追加する | 候補の一覧から選び、表示名を確かめて「追加する」を押す。稼働中ならそのまま載り、そうでなければ用意が進む | PC |
 | 5 | 変更を普段使いに反映する | コミットの一覧を見て「更新する」を押す。失敗したら出力を見て、PC で直してもう一度行う | スマホ・PC |
 | 6 | バックアップを取る | 「今すぐバックアップ」を押す | スマホ・PC |
+| 7 | 普段使いのデータで開発する | 今のデータかバックアップを選び、「開発用にコピーする」を押す | PC |
 
 genkan 自身の更新と再起動も、3 と 5 の操作で行う。
 
@@ -118,6 +121,7 @@ shopping と coffee-recipes はこの要件を満たす（README とスクリプ
 - 更新：普段使い用にまだないコミットの一覧を見てから実行する。GitHub にだけあるものも含め、印を付けて区別する。進み具合を表示する。
 - ログ：`journalctl` の直近200行。
 - バックアップ：一覧の表示と、手動での作成。復元は画面では行わない。
+- データを開発用にコピー：今のデータかバックアップを選び、開発用の DB を置き換える。
 - 操作の履歴：いつ何を実行し、成功したか。出力も見られる。
 
 ### 追加（`/apps/new`）
@@ -155,7 +159,7 @@ Operation  (app_id, kind, status, message, started_at, finished_at)
 
 - `App has_many :operations, dependent: :destroy`
 - `App#procedure`：enum `standard` / `custom`
-- `Operation#kind`：enum `add` / `upgrade` / `start` / `stop` / `restart` / `backup` / `publish` / `unpublish`
+- `Operation#kind`：enum `add` / `upgrade` / `start` / `stop` / `restart` / `backup` / `pull` / `publish` / `unpublish`
 - `Operation#status`：enum `processing` / `completed` / `failed`。`message` に失敗の理由を入れる
 
 | concern | メソッド |
@@ -164,6 +168,7 @@ Operation  (app_id, kind, status, message, started_at, finished_at)
 | `App::Upgradable` | `upgrade`、`pending_commits`、`incoming_commits`、`fetch`、`upgradable?`、`pull_blocker`（GitHub の変更を入れられない理由）、`failed_upgrade` |
 | `App::Runnable` | `start`、`stop`、`restart`、`running?`、`stoppable?`（genkan 自身は false） |
 | `App::Backupable` | `back_up`、`backups` |
+| `App::Pullable` | `pull`、`data_pull_blocker`（コピーできない理由） |
 | `App::Publishable` | `publish`、`unpublish`、`publishable?`、`published?` |
 | `App::Positioned` | `move_to` |
 | `Operation::Detached` | `launch`（切り離して実行）、`settle`（結果の確定）、`output` |
@@ -177,6 +182,7 @@ Operation  (app_id, kind, status, message, started_at, finished_at)
 | `Repository` | git のコミットと worktree を調べる |
 | `Backup` | バックアップのファイル1つ |
 | `Command` | 外部のコマンドを、シェルを通さずに実行する |
+| `DevelopmentDatabase` | 開発用の DB の場所と、使用中かどうかを調べる |
 | `Publication` | 専用手順の自作アプリを genkan が公開する設定（drop-in） |
 | `Tailnet` | tailnet 上のホスト名と、`tailscale serve` で使用中のポートを調べる |
 | `Port` | 7201〜7299 から空いているポートを選ぶ |
@@ -205,6 +211,7 @@ resources :apps do
     resource  :icon,       only: :show
     resource  :position,   only: :update                # ランチャーの並び順
     resource  :publication, only: %i[ create destroy ]  # genkan での公開／公開の解除
+    resource  :pull,       only: %i[ new create ]       # 普段使いのデータを開発用にコピー
     resources :backups,    only: %i[ index create ]
     resources :operations, only: %i[ index show ]       # 操作の履歴と出力
   end
@@ -315,6 +322,19 @@ Fizzy から取り入れないもの：CSS のネスト、`@layer`、部品ご�
 - `VACUUM INTO` で、その自作アプリのバックアップ用フォルダの `manual-YYYYMMDD-HHMMSS.sqlite3` に作る。
 - 既存の自動削除（`YYYY-MM-DD` と `production-*`）の対象にならない名前にする。最新10件を残す。
 
+### 普段使いのデータを開発用にコピー
+手順の種類によらず、すべての自作アプリで使える。`bin/pull-live` があっても使わない（shopping のものと同じ考え方で、genkan の `script/pull-live` が行う）。
+
+1. 開発用の Rails が起動することを確かめる（gem の不足や壊れた変更があれば、DB に触れずに終わる）。
+2. 今の開発用の DB を `development-before-pull-YYYYMMDD-HHMMSS.sqlite3` に残す（最新5件）。
+3. 選んだ DB を `VACUUM INTO` でコピーし、開発用の DB と置き換える。普段使いの側は読むだけ。
+4. 環境の記録を `development` にし、マイグレーションを流す。`db/schema.rb` は元の内容に戻し、開発用フォルダに変更を残さない。
+
+- 開発用の DB の場所は `config/database.yml` の `development` から読む。SQLite で、開発用フォルダの中にあるものだけを対象にする。
+- 開発サーバーやコンソールが DB を使っている間は行わない。
+- コピーするのは本体の DB だけで、Active Storage の添付ファイルは含まない。
+- 途中で失敗したら出力を見て直す。元の開発用の DB は 2 のファイルから戻せる。
+
 ## 6. 安全のための決まり
 
 genkan を開ける端末は、PC 上のコマンドを実行できることになる。shopping より影響が大きいので、次を守る。
@@ -352,5 +372,22 @@ genkan を開ける端末は、PC 上のコマンドを実行できることに�
 - GitHub の URL からの追加
 - Docker や ONCE で動かすアプリの管理
 - 複数の PC の管理、複数人での利用、インターネットへの公開
-- shopping と coffee-recipes を標準手順へ移すこと（必要になったら検討する）
 - 異常の通知（必要になったら検討する）
+
+## 9. これから：自作アプリの普段使いの機能を genkan に移す
+
+genkan の基本機能が安定したら、coffee-recipes、shopping の順に標準手順へ移す。
+
+| 自作アプリのもの | genkan での代わり | なくせる時期 |
+|---|---|---|
+| `bin/pull-live` | データを開発用にコピー | 今 |
+| 普段使いの公開（`bin/dev --tailscale`） | genkan で公開する | 切り替えたあと。開発用に残してもよい |
+| `bin/setup-live`、`bin/update-live` | 標準手順 | 移行の仕組みを作り、移したあと |
+
+移行の仕組みに必要なこと（未実装）：
+- DB を `DATABASE_PATH` の場所から `<名前>-live/storage/` へ移す。元の DB は残す。
+- サービスを標準手順のユニットに置き換える。ポート（3001、3101）と URL は変えない。
+- 毎日のバックアップを genkan に切り替え、今までのバックアップも一覧に出す。
+- 失敗したら元のサービスに戻せる。
+
+genkan 自身は自分の `bin/setup-live` / `bin/update-live` を持ち続ける。genkan が動いていないときにも用意と更新ができるようにするため。

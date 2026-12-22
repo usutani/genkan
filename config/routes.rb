@@ -10,6 +10,7 @@ Rails.application.routes.draw do
       resource  :icon,        only: :show
       resource  :position,    only: :update
       resource  :publication, only: %i[ create destroy ]
+      resource  :pull,        only: %i[ new create ]
       resources :backups,     only: %i[ index create ]
       resources :operations,  only: %i[ index show ]
     end

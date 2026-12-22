@@ -74,7 +74,45 @@ class LiveScriptsTest < ActiveSupport::TestCase
     assert_equal 0o600, work.join(".config/genkan/secrets/notes.env").stat.mode & 0o777
   end
 
+  test "普段使いのデータで開発用の DB を置き換え、作業中のファイルは変えない" do
+    live = create_database(work.join("production.sqlite3"), "普段使い")
+    development = create_database(@source.join("storage/development.sqlite3"), "開発")
+    @source.join("db").mkpath
+    @source.join("db/schema.rb").write "元の内容"
+    fake "mise", "if [ \"$4\" = db:migrate ]; then echo 書き換え | tee db/schema.rb > db/queue_schema.rb; fi"
+
+    assert run_script("pull-live", @source, live, development, @bin.join("mise")), @output
+    assert_equal "普段使い", title_in(development)
+    assert_equal "普段使い", title_in(live)
+    assert_equal "開発", title_in(@source.glob("storage/development-before-pull-*.sqlite3").sole)
+    assert_equal "元の内容", @source.join("db/schema.rb").read
+    assert_not @source.join("db/queue_schema.rb").exist?
+    assert_match "db:migrate", @calls.read
+  end
+
+  test "開発用の Rails が起動しなければ、DB を置き換えない" do
+    live = create_database(work.join("production.sqlite3"), "普段使い")
+    development = create_database(@source.join("storage/development.sqlite3"), "開発")
+    fake "mise", "exit 1"
+
+    assert_not run_script("pull-live", @source, live, development, @bin.join("mise"))
+    assert_equal "開発", title_in(development)
+  end
+
   private
+    def create_database(path, title)
+      path.dirname.mkpath
+      SQLite3::Database.new(path.to_s) do |database|
+        database.execute "CREATE TABLE IF NOT EXISTS notes (title TEXT)"
+        database.execute "INSERT INTO notes VALUES (?)", [ title ]
+      end
+      path
+    end
+
+    def title_in(path)
+      SQLite3::Database.new(path.to_s) { return it.get_first_value("SELECT title FROM notes") }
+    end
+
     def fake(name, body = "")
       @bin.join(name).write "#!/bin/sh\necho \"#{name} $*\" >> #{@calls}\n#{body}\n"
       @bin.join(name).chmod 0o755

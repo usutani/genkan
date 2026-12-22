@@ -9,7 +9,7 @@ class Operation < ApplicationRecord
 
   KINDS = {
     "add" => "追加", "upgrade" => "更新", "start" => "起動", "stop" => "停止", "restart" => "再起動",
-    "backup" => "バックアップ", "publish" => "公開", "unpublish" => "公開解除"
+    "backup" => "バックアップ", "pull" => "開発用へのコピー", "publish" => "公開", "unpublish" => "公開解除"
   }
 
   belongs_to :app
