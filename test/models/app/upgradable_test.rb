@@ -85,4 +85,12 @@ class App::UpgradableTest < ActiveSupport::TestCase
     assert_not @app.upgradable?
     assert_raises(Command::Failed) { @app.upgrade }
   end
+
+  test "最後の更新が失敗していれば分かる" do
+    failed = @app.operations.create!(kind: "upgrade", status: "failed")
+    assert_equal failed, @app.failed_upgrade
+
+    @app.operations.create!(kind: "upgrade", status: "completed")
+    assert_nil @app.failed_upgrade
+  end
 end

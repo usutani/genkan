@@ -22,10 +22,19 @@ Live.run! "sqlite3", database, "VACUUM INTO '#{backup.gsub("'", "''")}'", chdir:
 puts backup
 Dir.glob(File.join(backup_dir, "production-*.sqlite3")).sort.reverse.drop(BACKUPS_TO_KEEP).each { |path| File.delete(path) }
 
+previous = Live.capture("git", "rev-parse", "HEAD", chdir: live)
+
 Live.step "Checking out #{branch}"
 Live.run! "git", "checkout", "--detach", branch, chdir: live
 
-Live.build! mise, live: live
+begin
+  Live.build! mise, live: live
+rescue SystemExit
+  # DB にはまだ触れていないので、動いているコードに合わせて戻す
+  Live.step "Going back to the previous commit"
+  Live.run! "git", "checkout", "--detach", previous, chdir: live
+  raise
+end
 
 Live.step "Migrating the database"
 Live.rails_run! mise, "bin/rails", "db:prepare", live: live

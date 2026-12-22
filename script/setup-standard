@@ -44,8 +44,9 @@ tailscale = ENV["PATH"].split(File::PATH_SEPARATOR).map { File.join(it, "tailsca
 abort "Error: tailscale not found." unless tailscale
 
 Live.step "Preparing #{live}"
-if File.exist?(File.join(live, ".git"))
-  puts "Already exists."
+if File.file?(File.join(live, ".git"))
+  # 前に途中で失敗していたら、直したあとのコミットに合わせる
+  Live.run! "git", "checkout", "--detach", branch, chdir: live
 elsif File.exist?(live)
   abort "Error: #{live} exists but is not a git worktree."
 else

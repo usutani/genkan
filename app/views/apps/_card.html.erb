@@ -10,6 +10,7 @@
       <span class="app-card__detail">
         <%= app.live_commit&.short_sha || "不明" %>
         ・バックアップ <%= local_time(app.backups.first&.created_at) %>
+        <% if app.failed_upgrade %><strong class="app-card__warning">前回の更新は失敗しました</strong><% end %>
         <% if app.backup_stale? %><strong class="app-card__warning">毎日のバックアップが途切れています</strong><% end %>
       </span>
     </span>

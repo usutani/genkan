@@ -6,6 +6,10 @@
   <%= status_tag status %>
 <% end %>
 
+<% if operation = @app.failed_upgrade %>
+  <p class="flash flash--alert">genkan からの前回の更新は失敗しました。<%= link_to "出力を見る", app_operation_path(@app, operation) %></p>
+<% end %>
+
 <div class="actions">
   <% if @app.running? %>
     <%= link_to "開く", launch_url_for(@app), class: "button button--primary", data: { turbo: false } %>
@@ -25,7 +29,7 @@
 </div>
 
 <dl class="facts">
-  <dt class="facts__term">動いているコミット</dt>
+  <dt class="facts__term">普段使い用のコミット</dt>
   <dd class="facts__value">
     <% if commit = @app.live_commit %>
       <%= commit.short_sha %> <%= commit.subject %>（<%= local_time(commit.committed_at) %>）

@@ -23,6 +23,11 @@ module App::Upgradable
     standard? || source.path.join("bin/update-live").file?
   end
 
+  # genkan からの最後の更新が失敗していれば、その操作
+  def failed_upgrade
+    operations.latest_first.find_by(kind: "upgrade")&.then { it if it.failed? }
+  end
+
   # 普段使い用にまだないコミット。手元の既定ブランチにあるもの
   def pending_commits
     @pending_commits ||= source.commits_between(live_sha, branch_ref)
