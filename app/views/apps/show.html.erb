@@ -20,7 +20,7 @@
   <% else %>
     <%= button_to "再起動", app_restart_path(@app), class: "button button--secondary", data: { turbo_submits_with: "再起動しています…" } %>
     <% if @app.stoppable? %>
-      <%= button_to "停止", app_run_path(@app), method: :delete, class: "button button--danger-ghost",
+      <%= button_to "停止", app_run_path(@app), method: :delete, class: "button button--danger",
             data: { turbo_confirm: "#{@app.name}を停止しますか？ 次に PC を起動したときは、また動きます。", turbo_submits_with: "停止しています…" } %>
     <% end %>
   <% end %>

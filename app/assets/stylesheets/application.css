@@ -210,12 +210,13 @@ a {
   color: var(--color-accent);
 }
 
-.button--danger-ghost {
+.button--danger {
+  border-color: var(--color-danger);
   background: transparent;
   color: var(--color-danger);
 }
 
-.button--danger-ghost:hover {
+.button--danger:hover {
   background: var(--color-danger-soft);
 }
 
