@@ -1,0 +1,6 @@
+development:
+  adapter: sqlite3
+  database: storage/development.sqlite3
+production:
+  adapter: sqlite3
+  database: <%= ENV.fetch("DATABASE_PATH", "storage/production.sqlite3") %>

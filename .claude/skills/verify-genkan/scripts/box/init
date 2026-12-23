@@ -1,0 +1,15 @@
+#!/usr/bin/bash
+# サンドボックスの最初のプロセス。検証専用の journald と systemd --user を起動し、止められるまで待つ。
+# 直接は実行しない（verify up が bwrap の中で実行する）。
+set -eu
+
+mkdir -p /run/systemd/journal /var/log/journal
+touch /run/systemd/journal/flushed
+/usr/lib/systemd/systemd-journald > ~/.box/journald.log 2>&1 &
+until [ -S /run/systemd/journal/stdout ]; do sleep 0.05; done
+
+# journald は、cgroup の名前を見てユーザーサービスのログだと判断する
+manager=/sys/fs/cgroup/user.slice/user-$UID.slice/user@$UID.service
+mkdir -p "$manager"
+(echo $BASHPID > "$manager/cgroup.procs"; exec /usr/lib/systemd/systemd --user) > ~/.box/systemd.log 2>&1 &
+wait
