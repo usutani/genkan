@@ -11,7 +11,7 @@ module Operation::Detached
   # ユニットが動き始めるまでの間に、止まったと誤って判定しないための猶予
   GRACE_PERIOD = 10.seconds
   OUTPUT_LIMIT = 200.kilobytes
-  BOOTED_AT = Time.current # genkan が起動した時刻。本番では、起動するときにすべてのクラスを読み込む
+  BOOTED_AT = Time.current # genkan が起動した時刻。本番モードでは、起動するときにすべてのクラスを読み込む
 
   included do
     # genkan の DB をバックアップから戻すと、同じ番号がまた使われる。前の出力と結果を読まないように消しておく

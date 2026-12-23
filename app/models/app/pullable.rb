@@ -1,8 +1,8 @@
-# 普段使いのデータを、開発用の DB に持ってくる。
+# 運用データを、開発 DB に持ってくる。
 module App::Pullable
   extend ActiveSupport::Concern
 
-  # バックアップを渡さなければ、今のデータを使う。どちらも読むだけで、普段使いの側は変えない
+  # バックアップを渡さなければ、今のデータを使う。どちらも読むだけで、運用環境の側は変えない
   def pull(backup = nil)
     raise Command::Failed, data_pull_blocker if data_pull_blocker
 

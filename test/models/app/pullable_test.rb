@@ -32,7 +32,7 @@ class App::PullableTest < ActiveSupport::TestCase
     assert_equal path.to_s, launched_command[-3]
   end
 
-  test "開発用の DB を開いているプロセスがあればコピーしない" do
+  test "開発 DB を開いているプロセスがあればコピーしない" do
     @development_database.dirname.mkpath
     @development_database.open("w") do
       assert_match "使用中", assert_raises(Command::Failed) { @app.pull }.message

@@ -4,9 +4,9 @@
   <%= form.text_field :name, value: @source.name, class: "form-input", required: true %>
 
   <dl class="facts">
-    <dt class="facts__term">開発用フォルダ</dt>
+    <dt class="facts__term">開発フォルダ</dt>
     <dd class="facts__value"><%= home_path(@source.path) %></dd>
-    <dt class="facts__term">普段使い用</dt>
+    <dt class="facts__term">運用環境</dt>
     <dd class="facts__value">
       <% if @source.live? %>
         <%= home_path(@source.unit.live_path) %>（今あるものをそのまま使います。サービスには触れません）

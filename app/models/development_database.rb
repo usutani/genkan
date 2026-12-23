@@ -1,4 +1,4 @@
-# 開発用フォルダの DB。普段使いのデータで置き換えられる。
+# 開発フォルダの DB。運用データで置き換えられる。
 class DevelopmentDatabase
   attr_reader :source_path
 
@@ -16,11 +16,11 @@ class DevelopmentDatabase
   # 置き換えられない理由
   def blocker
     if path.nil?
-      "開発用の DB の場所が分かりません（SQLite だけに対応しています）"
+      "開発 DB の場所が分かりません（SQLite だけに対応しています）"
     elsif !path.to_s.start_with?("#{source_path}/")
-      "開発用の DB が開発用フォルダの外にあります：#{path}"
+      "開発 DB が開発フォルダの外にあります：#{path}"
     elsif in_use?
-      "開発用の DB を使用中です。開発サーバーや Rails コンソールを止めてください"
+      "開発 DB を使用中です。開発サーバーや Rails コンソールを止めてください"
     end
   end
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env ruby
 
-# 標準手順：特別な準備のない Rails アプリの、普段使い用の環境を用意する。
+# 標準手順：特別な準備のない Rails アプリの、運用環境を用意する。
 # 途中で失敗しても、もう一度実行すれば続きから行う。
 #
 #   script/setup-standard SOURCE BRANCH LIVE SERVICE PORT MISE

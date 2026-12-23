@@ -125,7 +125,7 @@ class LiveScriptsTest < ActiveSupport::TestCase
     assert_no_match "db:prepare", @calls.read
   end
 
-  test "普段使い用フォルダに変更があれば更新しない" do
+  test "運用フォルダに変更があれば更新しない" do
     @live.join("file.txt").write "x"
 
     assert_not update(1)
@@ -153,7 +153,7 @@ class LiveScriptsTest < ActiveSupport::TestCase
   end
 
   test "前からある DB は、追加に失敗しても消さない" do
-    create_database(@live.join("storage/production.sqlite3"), "普段使い")
+    create_database(@live.join("storage/production.sqlite3"), "運用")
     fake_mise "db:prepare" => "touch storage/production.sqlite3-wal; exit 1"
 
     assert_not setup_standard(1)
@@ -190,24 +190,24 @@ class LiveScriptsTest < ActiveSupport::TestCase
     assert_match(/assets:precompile.*db:migrate.*restart genkan/m, @calls.read)
   end
 
-  test "普段使いのデータで開発用の DB を置き換え、作業中のファイルは変えない" do
-    live = create_database(work.join("production.sqlite3"), "普段使い")
+  test "運用データで開発 DB を置き換え、作業中のファイルは変えない" do
+    live = create_database(work.join("production.sqlite3"), "運用")
     development = create_database(@source.join("storage/development.sqlite3"), "開発")
     @source.join("db").mkpath
     @source.join("db/schema.rb").write "元の内容"
     fake "mise", "if [ \"$4\" = db:migrate ]; then echo 書き換え | tee db/schema.rb > db/queue_schema.rb; fi"
 
     assert run_script("pull-live", @source, live, development, @bin.join("mise")), @output
-    assert_equal "普段使い", title_in(development)
-    assert_equal "普段使い", title_in(live)
+    assert_equal "運用", title_in(development)
+    assert_equal "運用", title_in(live)
     assert_equal "開発", title_in(@source.glob("storage/development-before-pull-*.sqlite3").sole)
     assert_equal "元の内容", @source.join("db/schema.rb").read
     assert_not @source.join("db/queue_schema.rb").exist?
     assert_match "db:migrate", @calls.read
   end
 
-  test "開発用の Rails が起動しなければ、DB を置き換えない" do
-    live = create_database(work.join("production.sqlite3"), "普段使い")
+  test "開発環境の Rails が起動しなければ、DB を置き換えない" do
+    live = create_database(work.join("production.sqlite3"), "運用")
     development = create_database(@source.join("storage/development.sqlite3"), "開発")
     fake "mise", "exit 1"
 

@@ -4,7 +4,7 @@
 
 - **玄関**：追加したアプリのアイコンを並べ、押すと開く
 - **管理**：稼働状態、起動・停止・再起動、更新、ログ、バックアップ、操作の履歴
-- **追加**：`~/Work` にある Rails アプリを選ぶと、本番モードの普段使い用の環境を用意する
+- **追加**：`~/Work` にある Rails アプリを選ぶと、本番モードの運用環境を用意する
 
 用意、更新、バックアップ、公開は genkan が行うので、アプリに専用のスクリプトは要りません。`bin/setup-live` や `bin/update-live` を持つアプリではそれを使い、消せば genkan の手順に切り替わります。DB の場所は変わりません。genkan が止まっていても、ほかのアプリは動き続けます。詳しくは [DESIGN.md](DESIGN.md) を見てください。
 
@@ -26,9 +26,9 @@ git clone https://github.com/usutani/genkan.git ~/Work/genkan
 cd ~/Work/genkan && mise install && bundle install && bin/setup-live
 ```
 
-`~/Work/genkan-live` に普段使い用の環境ができ、`https://<マシン名>.<tailnet>.ts.net:47101/` で開けます。最後に表示される手順（`tailscale set --operator`、`loginctl enable-linger`）は、まだなら一度だけ行います。
+`~/Work/genkan-live` に運用環境ができ、`https://<マシン名>.<tailnet>.ts.net:47101/` で開けます。最後に表示される手順（`tailscale set --operator`、`loginctl enable-linger`）は、まだなら一度だけ行います。
 
-そのあと、画面の「管理」→「追加」から、genkan 自身とほかのアプリを追加します。すでに普段使い用が動いているアプリは、サービスに触れずにそのまま載ります。
+そのあと、画面の「管理」→「追加」から、genkan 自身とほかのアプリを追加します。すでに運用環境が動いているアプリは、サービスに触れずにそのまま載ります。
 
 ## 設定
 
@@ -48,7 +48,7 @@ GENKAN_SOURCE_DIRS=/home/<ユーザー>/Work:/home/<ユーザー>/Projects
 
 ## 更新
 
-画面の「更新」で、GitHub の変更を手元の既定ブランチに入れ（早送りできるときだけ）、普段使い用に反映します。genkan 自身も同じです。画面が開けないときは、ターミナルで行います。
+画面の「更新」で、GitHub の変更を手元の既定ブランチに入れ（早送りできるときだけ）、運用環境に反映します。genkan 自身も同じです。画面が開けないときは、ターミナルで行います。
 
 ```bash
 cd ~/Work/genkan && git pull --ff-only && bin/update-live
@@ -78,9 +78,9 @@ rm -f <DB>-wal <DB>-shm && cp <バックアップ> <DB>
 systemctl --user start <名前>
 ```
 
-### 普段使いのデータで開発する
+### 運用データで開発する
 
-アプリの詳細の「データを開発用にコピー」で、今のデータかバックアップを選び、開発用の DB を置き換えます。先に開発サーバーを止めてください。元の開発用の DB は、同じフォルダの `development-before-pull-*.sqlite3` に5件まで残ります。
+アプリの詳細の「運用データを開発環境にコピー」で、今のデータかバックアップを選び、開発 DB を置き換えます。先に開発サーバーを止めてください。元の開発 DB は、同じフォルダの `development-before-pull-*.sqlite3` に5件まで残ります。
 
 ## 開発
 

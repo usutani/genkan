@@ -1,8 +1,8 @@
-<% content_for :title, "#{@app.name}のデータを開発用にコピー" %>
+<% content_for :title, "#{@app.name}の運用データを開発環境にコピー" %>
 
-<h1 class="page-header__title"><%= link_to @app.name, @app %>のデータを開発用にコピー</h1>
+<h1 class="page-header__title"><%= link_to @app.name, @app %>の運用データを開発環境にコピー</h1>
 
-<p class="section__note">普段使いのデータで、開発用の DB を置き換えます。普段使いのデータは変わりません。</p>
+<p class="section__note">運用データで、開発 DB を置き換えます。運用データは変わりません。</p>
 
 <% if @app.data_pull_blocker %>
   <p class="flash flash--alert">コピーできません：<%= @app.data_pull_blocker %></p>
@@ -18,11 +18,11 @@
   </fieldset>
 
   <% if path = @app.development_database.path %>
-    <p class="section__note">置き換える DB：<%= home_path(path) %><br>今の開発用の DB は、同じフォルダの development-before-pull-*.sqlite3 に残します（最新5件）。添付ファイルはコピーしません。</p>
+    <p class="section__note">置き換える DB：<%= home_path(path) %><br>今の開発 DB は、同じフォルダの development-before-pull-*.sqlite3 に残します（最新5件）。添付ファイルはコピーしません。</p>
   <% end %>
 
   <div class="actions">
-    <%= form.submit "開発用にコピーする", class: "button button--primary", disabled: @app.data_pull_blocker.present?, data: { turbo_submits_with: "始めています…" } %>
+    <%= form.submit "開発環境にコピーする", class: "button button--primary", disabled: @app.data_pull_blocker.present?, data: { turbo_submits_with: "始めています…" } %>
     <%= link_to "戻る", @app, class: "button button--secondary" %>
   </div>
 <% end %>

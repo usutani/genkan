@@ -10,9 +10,9 @@
           <% if !source.addable? %>
             <span class="source__reason">追加できません：<%= source.problems.join("、") %></span>
           <% elsif source.live? %>
-            <span class="source__state">普段使い用がすでにあります</span>
+            <span class="source__state">運用環境がすでにあります</span>
           <% else %>
-            <span class="source__state">普段使い用を用意します</span>
+            <span class="source__state">運用環境を用意します</span>
           <% end %>
           <% if operation = @adding[source.path.to_s]&.operations&.last&.tap(&:settle) %>
             <%= link_to "前回の追加：#{operation_status_name(operation)}", app_operation_path(operation.app, operation) %>

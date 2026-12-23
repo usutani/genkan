@@ -38,7 +38,7 @@ class Apps::UpgradesControllerTest < ActionDispatch::IntegrationTest
     @source.rename work.join("moved")
     get new_app_upgrade_path(@app)
 
-    assert_select ".flash--alert", text: /開発用フォルダ/
+    assert_select ".flash--alert", text: /開発フォルダ/
     assert_select "button[disabled]", text: "更新する"
     assert_select "p", text: /最新です/, count: 0
   end

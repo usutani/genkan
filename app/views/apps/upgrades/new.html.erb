@@ -22,7 +22,7 @@
     <% end %>
   </ul>
 <% elsif !blocker %>
-  <p>普段使い用は最新です。更新すると、同じ内容でもう一度用意し直して再起動します。</p>
+  <p>運用環境は最新です。更新すると、同じ内容でもう一度用意し直して再起動します。</p>
 <% end %>
 
 <p class="section__note">更新の前に DB をバックアップします。<% if @app.own_upgrade_script? %>アプリの <code>bin/update-live</code> で更新します。更新が終わるまで、ターミナルでは実行しないでください。<% else %>genkan の手順で更新します。<%= @app.seed_on_upgrade? ? "シードも投入します。" : "シードは投入しません。" %><% end %></p>

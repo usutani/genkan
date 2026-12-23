@@ -26,11 +26,11 @@ module App::Upgradable
   # 更新できない理由
   def upgrade_blocker
     if branch.nil?
-      "開発用フォルダか、その既定ブランチが見つかりません：#{source_path}"
+      "開発フォルダか、その既定ブランチが見つかりません：#{source_path}"
     elsif own_upgrade_script?
-      "開発用フォルダの #{OWN_SCRIPT} が、反映するコミットのものと違います。#{branch} に切り替えるか、変更をコミットしてください" unless own_upgrade_script_ready?
+      "開発フォルダの #{OWN_SCRIPT} が、反映するコミットのものと違います。#{branch} に切り替えるか、変更をコミットしてください" unless own_upgrade_script_ready?
     elsif !unit.live?
-      "普段使い用のサービスかフォルダが見つかりません：#{service}"
+      "運用環境のサービスかフォルダが見つかりません：#{service}"
     elsif port.nil?
       "サービスに PORT の設定がありません"
     end
@@ -47,7 +47,7 @@ module App::Upgradable
     operations.latest_first.find_by(kind: "upgrade")&.then { it if it.failed? }
   end
 
-  # 普段使い用にまだないコミット。手元の既定ブランチにあるもの
+  # 運用環境にまだないコミット。手元の既定ブランチにあるもの
   def pending_commits
     @pending_commits ||= source.commits_between(live_sha, branch_ref)
   end
@@ -75,7 +75,7 @@ module App::Upgradable
       if source.count_between(remote_ref, branch_ref).positive?
         "手元の #{branch} と GitHub の両方に、相手にないコミットがあります。"
       elsif source.current_branch == branch && source.dirty?
-        "開発用フォルダに、コミットしていない変更があります。"
+        "開発フォルダに、コミットしていない変更があります。"
       end
     end
   end
@@ -93,7 +93,7 @@ module App::Upgradable
       live_commit&.sha
     end
 
-    # 普段使い用に反映するコミット
+    # 運用環境に反映するコミット
     def target
       pullable? ? remote_branch_sha : branch_ref
     end
@@ -124,7 +124,7 @@ module App::Upgradable
       end
     end
 
-    # 実行するのは、開発用フォルダで開いているファイル。既定ブランチを開いていれば、GitHub のコミットを取り込むと新しくなる
+    # 実行するのは、開発フォルダで開いているファイル。既定ブランチを開いていれば、GitHub のコミットを取り込むと新しくなる
     def own_upgrade_script_ready?
       (pullable? && source.current_branch == branch) || source.matches?(target, OWN_SCRIPT)
     end

@@ -1,6 +1,6 @@
 #!/usr/bin/env ruby
 
-# 普段使いのデータ（今の DB かバックアップ）で、開発用の DB を置き換える。FROM は読むだけ。
+# 運用データ（今の DB かバックアップ）で、開発 DB を置き換える。FROM は読むだけ。
 #
 #   script/pull-live SOURCE FROM DEVELOPMENT_DATABASE MISE
 
@@ -17,7 +17,7 @@ end
 
 development = { "RAILS_ENV" => "development", "BUNDLE_GEMFILE" => File.join(source, "Gemfile") }
 
-# DB を置き換える前に、開発用の Rails が起動することを確かめる
+# DB を置き換える前に、開発環境の Rails が起動することを確かめる
 Live.step "Checking that the app boots in development"
 Live.run! mise, "exec", "--", "bin/rails", "runner", "true", chdir: source, env: development
 

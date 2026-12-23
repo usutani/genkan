@@ -2,8 +2,8 @@ module App::Addable
   extend ActiveSupport::Concern
 
   class_methods do
-    # 稼働中ならそのまま載せ、そうでなければ普段使い用の環境を用意する
-    # 開発用フォルダを移したものは、サービスの名前で見分けて、前の記録を引き継ぐ
+    # 稼働中ならそのまま載せ、そうでなければ運用環境を用意する
+    # 開発フォルダを移したものは、サービスの名前で見分けて、前の記録を引き継ぐ
     def add(source, name:)
       (find_by(source_path: source.path.to_s) || find_or_initialize_by(service: source.service)).tap do |app|
         app.update!(name: name, service: source.service, source_path: source.path.to_s, procedure: source.procedure)

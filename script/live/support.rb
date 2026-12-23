@@ -45,7 +45,7 @@ module Live
 
   def build!(mise, live:)
     step "Installing gems"
-    # Gemfile.lock を書き直させない。普段使い用フォルダに変更が残ると、次から更新できなくなる
+    # Gemfile.lock を書き直させない。運用フォルダに変更が残ると、次から更新できなくなる
     rails_run! mise, "bundle", "install", live: live, env: { "BUNDLE_FROZEN" => "true" }
 
     step "Building assets"

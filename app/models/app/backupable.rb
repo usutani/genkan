@@ -23,7 +23,7 @@ module App::Backupable
     @backups ||= Backup.all_in(backup_directory)
   end
 
-  # 標準手順では DB を普段使い用フォルダに置くので、バックアップは別の場所にする
+  # 標準手順では DB を運用フォルダに置くので、バックアップは別の場所にする
   def backup_directory
     if standard?
       Pathname(Dir.home).join(".local/share", service, "backups")

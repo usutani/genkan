@@ -7,7 +7,7 @@ class Unit
   attr_reader :name
 
   class << self
-    # 普段使い用フォルダを持つ（git の worktree で動く）サービスだけを返す
+    # 運用フォルダを持つ（git の worktree で動く）サービスだけを返す
     def all
       names = Command.run("systemctl", "--user", "list-unit-files", "--type=service", "--no-legend", "--plain").output
         .lines.map { it.split.first.to_s.delete_suffix(".service") }.reject { it.blank? || it.end_with?("@") }

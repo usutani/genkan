@@ -72,7 +72,7 @@ class AppTest < ActiveSupport::TestCase
     assert_equal 2, app.operations.count
   end
 
-  test "開発用フォルダを移したものを追加し直すと、前の記録を引き継ぐ" do
+  test "開発フォルダを移したものを追加し直すと、前の記録を引き継ぐ" do
     create_live_source
     @units["notes"] = { "ActiveState" => "active", "WorkingDirectory" => work.join("notes-live").to_s, "Environment" => "PORT=3301" }
     app = add_source("メモ")
@@ -96,7 +96,7 @@ class AppTest < ActiveSupport::TestCase
     assert_nil launched_command
   end
 
-  test "bin/setup-live があれば、それを開発用フォルダで実行する" do
+  test "bin/setup-live があれば、それを開発フォルダで実行する" do
     path = create_source(files: { "bin/setup-live" => "" })
     add_source "メモ"
 

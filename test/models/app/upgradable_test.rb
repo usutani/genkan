@@ -107,7 +107,7 @@ class App::UpgradableTest < ActiveSupport::TestCase
     assert_not launch_options.any? { it.include?("PORT=") }
   end
 
-  test "開発用フォルダで開いている bin/update-live が、反映するコミットのものと違えば更新しない" do
+  test "開発フォルダで開いている bin/update-live が、反映するコミットのものと違えば更新しない" do
     git @source, "switch", "-qc", "topic"
     commit @source, "作りかけ", { "bin/update-live" => "作りかけ" }
     assert_match "bin/update-live が、反映するコミットのものと違います", @app.upgrade_blocker
@@ -133,10 +133,10 @@ class App::UpgradableTest < ActiveSupport::TestCase
     assert_match "PORT の設定がありません", App.find(@app.id).upgrade_blocker
 
     @units.delete "notes"
-    assert_match "普段使い用のサービスかフォルダが見つかりません", App.find(@app.id).upgrade_blocker
+    assert_match "運用環境のサービスかフォルダが見つかりません", App.find(@app.id).upgrade_blocker
 
     @source.rename work.join("moved")
-    assert_match "開発用フォルダか、その既定ブランチが見つかりません", App.find(@app.id).upgrade_blocker
+    assert_match "開発フォルダか、その既定ブランチが見つかりません", App.find(@app.id).upgrade_blocker
   end
 
   test "設定していれば、シードも投入する" do

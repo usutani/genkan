@@ -27,7 +27,7 @@
 </div>
 
 <dl class="facts">
-  <dt class="facts__term">普段使い用のコミット</dt>
+  <dt class="facts__term">運用中のコミット</dt>
   <dd class="facts__value">
     <% if commit = @app.live_commit %>
       <%= commit.short_sha %> <%= commit.subject %>（<%= local_time(commit.committed_at) %>）
@@ -35,9 +35,9 @@
       不明
     <% end %>
   </dd>
-  <dt class="facts__term">普段使い用フォルダ</dt>
+  <dt class="facts__term">運用フォルダ</dt>
   <dd class="facts__value"><%= home_path(@app.live_path) %></dd>
-  <dt class="facts__term">開発用フォルダ</dt>
+  <dt class="facts__term">開発フォルダ</dt>
   <dd class="facts__value"><%= home_path(@app.source_path) %></dd>
   <dt class="facts__term">ポート</dt>
   <dd class="facts__value"><%= @app.port || "不明" %></dd>
@@ -50,7 +50,7 @@
 <ul class="link-list">
   <li><%= link_to "ログ", app_log_path(@app), class: "link-list__link" %></li>
   <li><%= link_to "バックアップ", app_backups_path(@app), class: "link-list__link" %></li>
-  <li><%= link_to "データを開発用にコピー", new_app_pull_path(@app), class: "link-list__link" %></li>
+  <li><%= link_to "運用データを開発環境にコピー", new_app_pull_path(@app), class: "link-list__link" %></li>
   <li><%= link_to "設定", edit_app_path(@app), class: "link-list__link" %></li>
 </ul>
 

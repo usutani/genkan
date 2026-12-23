@@ -1,8 +1,8 @@
 # 一時フォルダに本物の git リポジトリを作る。
 #
 #   work/upstream   GitHub の代わり
-#   work/notes      開発用フォルダ
-#   work/notes-live 普段使い用フォルダ（worktree）
+#   work/notes      開発フォルダ
+#   work/notes-live 運用フォルダ（worktree）
 module RepositoryTestHelper
   extend ActiveSupport::Concern
 
@@ -58,7 +58,7 @@ module RepositoryTestHelper
       end
     end
 
-    # GitHub に当たるリポジトリから clone し、普段使い用の worktree も作る
+    # GitHub に当たるリポジトリから clone し、運用環境の worktree も作る
     def create_live_source(files: {})
       upstream = create_source("upstream", files: files)
       git work, "clone", "-q", upstream.to_s, "notes"

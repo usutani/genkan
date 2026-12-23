@@ -24,7 +24,7 @@ class Source
     end
 
     private
-      # worktree の .git はファイルなので、普段使い用フォルダはここで除かれる
+      # worktree の .git はファイルなので、運用フォルダはここで除かれる
       def repositories
         directories.select(&:directory?).flat_map(&:children).select do |path|
           path.join(".git").directory? && path.join("bin/rails").file? && path.join("Gemfile.lock").file?
@@ -37,7 +37,7 @@ class Source
     @unit = unit
   end
 
-  # すでに普段使い用のサービスがある
+  # すでに運用環境のサービスがある
   def live?
     unit.present?
   end
@@ -132,7 +132,7 @@ class Source
       databases = DatabaseConfiguration.new(path).production
 
       if databases.blank?
-        "config/database.yml の本番の設定を読めません"
+        "config/database.yml の production の設定を読めません"
       elsif databases.any? { it["adapter"] != "sqlite3" }
         "SQLite 以外のデータベースを使っています"
       elsif databases.any? { !it["database"].to_s.start_with?("storage/") }

@@ -1,6 +1,6 @@
 #!/usr/bin/env ruby
 
-# 普段使い用の環境を、既定ブランチの最新のコミットに更新する。サービスと同じ環境変数を渡して実行する。
+# 運用環境を、既定ブランチの最新のコミットに更新する。サービスと同じ環境変数を渡して実行する。
 #
 #   script/update-standard BRANCH LIVE SERVICE PORT DATABASE BACKUP_DIR MISE [--seed]
 

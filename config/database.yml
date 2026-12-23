@@ -29,7 +29,7 @@ test:
 production:
   primary:
     <<: *default
-    # 普段使い用は worktree の外に置く（bin/update-live と README を参照）
+    # 運用 DB は worktree の外に置く（bin/update-live と README を参照）
     database: <%= ENV.fetch("DATABASE_PATH", "storage/production.sqlite3") %>
   cache:
     <<: *default
