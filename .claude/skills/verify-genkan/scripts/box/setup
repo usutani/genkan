@@ -1,0 +1,98 @@
+#!/usr/bin/bash
+# ダミーの自作アプリと、検証する genkan のサービスを用意する。サンドボックスの中で verify up が実行する。
+#   setup GENKAN_REPOSITORY
+#   setup --commit REPOSITORY (good|broken)
+set -euo pipefail
+genkan=$1
+here=$(cd "$(dirname "$0")" && pwd)
+
+# 開発フォルダで、版を1つ進めてコミットする。broken は、アセットのビルドで失敗する
+commit() {
+  local repository=$1 kind=$2
+  cd "${repository:?}"
+  mkdir -p config/initializers
+  if [ "$kind" = broken ]; then
+    echo 'raise "わざと壊した版"' > config/initializers/broken.rb
+  else
+    rm -f "${repository:?}/config/initializers/broken.rb"
+  fi
+  echo $(($(cat VERSION) + 1)) > VERSION
+  git add -A && git commit -qm "版$(cat VERSION)$([ "$kind" = good ] || echo '（壊れている）')"
+}
+
+if [ "$genkan" = --commit ]; then
+  [ -d ~/Work/"${2:?}"/.git ] || { echo "no such repository: ~/Work/$2" >&2; exit 1; }
+  commit ~/Work/"$2" "$3" && git log --oneline -1
+  exit
+fi
+
+git config --global user.name verify
+git config --global user.email verify@example.invalid
+git config --global init.defaultBranch master
+mkdir -p ~/.config/mise ~/.config/systemd/user ~/Work ~/origin ~/.box
+echo "tools.ruby = \"$(sed 's/^ruby-//' "$genkan/.ruby-version")\"" > ~/.config/mise/config.toml
+
+create() { # フォルダ名 表示名
+  cp -r "$here/../dummy" ~/Work/"$1"
+  cd ~/Work/"$1"
+  mkdir -p storage log tmp
+  cp "$genkan"/{Gemfile,Gemfile.lock,.ruby-version} .
+  sed -i "s/__NAME__/$2/" app/views/pwa/manifest.json.erb
+  echo 1 > VERSION
+  git init -q && git add -A && git commit -qm 版1
+}
+
+# これから追加するアプリ（標準手順）と、追加できないアプリ
+create dummy-books ダミーの本棚
+create dummy-postgres ダミーのPostgreSQL
+sed -i 's/^    sqlite3 .*/    pg (1.6.0)/' Gemfile.lock && git commit -qam "PostgreSQL を使う"
+
+# 稼働中のアプリ（専用手順）。版1 で動き、手元に版2、GitHub の代わりの origin に版3（列を足す）がある
+create dummy-memo ダミーのメモ
+git worktree add -q --detach ~/Work/dummy-memo-live master
+commit ~/Work/dummy-memo good
+git clone -q --bare . ~/origin/dummy-memo.git
+git remote add origin ~/origin/dummy-memo.git && git fetch -q origin && git remote set-head origin master
+git clone -q ~/origin/dummy-memo.git ~/.box/clone && cd ~/.box/clone
+cat > db/migrate/20260102000000_add_done_to_memos.rb <<'R'
+class AddDoneToMemos < ActiveRecord::Migration[8.1]
+  def change
+    add_column :memos, :done, :boolean, default: false, null: false
+  end
+end
+R
+commit ~/.box/clone good && git push -q origin master
+
+cat > ~/.config/systemd/user/dummy-memo.service <<'U'
+[Service]
+WorkingDirectory=%h/Work/dummy-memo-live
+Environment=RAILS_ENV=production PORT=3201 DATABASE_PATH=%h/.local/share/dummy-memo/production.sqlite3 SECRET_KEY_BASE=dummy
+ExecStart=/usr/bin/mise exec -- bin/rails server -b 127.0.0.1 -P %t/dummy-memo.pid
+SuccessExitStatus=143
+Restart=on-failure
+RestartSec=10
+[Install]
+WantedBy=default.target
+U
+# 検証する genkan。運用環境と同じくユーザーサービスとして動かすが、コードはこのリポジトリの作業中のもの
+cat > ~/.config/systemd/user/genkan.service <<U
+[Service]
+WorkingDirectory=$genkan
+Environment=PORT=7100
+ExecStart=/usr/bin/mise exec -- bin/dev -b 127.0.0.1 -P %t/genkan.pid
+SuccessExitStatus=143
+[Install]
+WantedBy=default.target
+U
+
+(
+  mkdir -p ~/.local/share/dummy-memo && cd ~/Work/dummy-memo-live && mkdir -p storage log tmp
+  export RAILS_ENV=production DATABASE_PATH=$HOME/.local/share/dummy-memo/production.sqlite3
+  mise exec -- bin/rails db:prepare
+  sqlite3 "$DATABASE_PATH" "INSERT INTO memos (body) VALUES ('運用のメモ')"
+) & memo=$!
+(cd "$genkan" && mise exec -- bin/rails db:prepare && mise exec -- bin/rails runner "$here/seed.rb") & app=$!
+wait $memo && wait $app
+
+systemctl --user daemon-reload
+systemctl --user enable -q --now dummy-memo genkan

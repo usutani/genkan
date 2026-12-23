@@ -1,0 +1,602 @@
+#!/usr/bin/env node
+// genkan を、専用の systemd --user ごとサンドボックスに入れて起動し、本物のブラウザー（Chromium）でユーザーと同じように操作する。
+// 依存パッケージなし（Node 22 以上の fetch / WebSocket を使う）。使い方は ../SKILL.md か `verify help`。
+//
+// up・doctor・down は外側で動く。ほかのコマンドは nsenter で箱（サンドボックス）に入り、同じスクリプトを中で動かす。
+import { spawn, spawnSync } from "node:child_process"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { fileURLToPath } from "node:url"
+import { parseArgs } from "node:util"
+
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const ROOT = path.resolve(HERE, "../../../..")
+const RUNS = path.join(ROOT, "tmp/verify-genkan")
+const HOME = "/home/verify" // 箱の中のホーム
+const ORIGIN = "http://localhost:7100"
+const DEVTOOLS = "http://127.0.0.1:9222"
+const INSIDE = process.env.VERIFY_INSIDE
+const TIMEOUT = 5000
+const VIEWPORTS = {
+  desktop: { width: 1000, height: 900, deviceScaleFactor: 1, mobile: false },
+  phone: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }
+}
+const HELP = `Usage: verify <command>
+
+  up                               箱を作り、genkan とダミーのアプリを起動する
+  doctor                           この環境を操作してよいかの確認（読み取りのみ）
+  down                             箱を丸ごと止めて作業データを消す（証拠は残す）
+  goto PATH                        ページを開く（例: / /apps）
+  viewport desktop|phone           画面を切り替える
+  click ROLE NAME [--within CSS] [--accept|--dismiss]
+                                   クリック。確認ダイアログには --accept / --dismiss で答える
+  fill NAME VALUE [--within CSS]   入力欄の中身を置き換える
+  expect ROLE NAME [--within CSS] [--absent] [--timeout 秒]
+  expect-text TEXT [--within CSS] [--absent] [--timeout 秒]
+  expect-url PATH [--timeout 秒]   どれも既定で最大 5 秒待ち、満たさなければ終了コード 1
+  snapshot [LABEL]                 アクセシビリティツリー（LABEL を付けると証拠に保存）
+  screenshot LABEL                 画面全体の PNG を証拠に保存
+  state [LABEL]                    サービス、コミット、DB、バックアップ、公開、操作の記録（読み取り専用）
+  commit REPOSITORY good|broken    ダミーの開発フォルダに、次の版をコミットする（broken はビルドで失敗する）
+  exec COMMAND [ARG...]            箱の中でコマンドを実行する（例: exec systemctl --user status dummy-memo）
+
+環境が複数動いているときは VERIFY_RUN=<run> で選ぶ。`
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const fail = (message) => { throw new Error(message) }
+
+async function until(what, fn, timeout = TIMEOUT) {
+  const deadline = Date.now() + timeout
+  let last
+  do {
+    try {
+      const value = await fn()
+      if (value) return value
+      last = null
+    } catch (error) { last = error }
+    await sleep(100)
+  } while (Date.now() < deadline)
+  fail(`timed out: ${what}${last ? ` (${last.message})` : ""}`)
+}
+
+function capture(command, args, options = {}) {
+  const { status, stdout, stderr, error } = spawnSync(command, args, { encoding: "utf8", ...options })
+  if (status !== 0) fail(`${command} ${args.join(" ")} failed:\n${error?.message ?? ""}${stdout ?? ""}${stderr ?? ""}`)
+  return stdout.trim()
+}
+
+// --- 箱（サンドボックス） -----------------------------------------------------
+
+// PID の使い回しで別のプロセスを止めないよう、開始時刻も合わせて覚える
+function startTime(pid) {
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, "utf8")
+    const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ")
+    return fields[0] === "Z" ? null : fields[19]
+  } catch { return null }
+}
+const isOurs = (proc) => Boolean(proc) && startTime(proc.pid) !== null && startTime(proc.pid) === proc.started
+
+const dirs = (run) => ({ state: path.join(RUNS, run, "state"), evidence: path.join(RUNS, run, "evidence") })
+const stateFile = (run) => path.join(dirs(run).state, "run.json")
+const save = (state) => fs.writeFileSync(stateFile(state.run), JSON.stringify(state, null, 2))
+
+function current() {
+  let runs = fs.existsSync(RUNS) ? fs.readdirSync(RUNS).filter((run) => fs.existsSync(stateFile(run))) : []
+  if (process.env.VERIFY_RUN) runs = runs.filter((run) => run === process.env.VERIFY_RUN)
+  if (runs.length === 0) fail("no running environment; start one with `verify up`")
+  if (runs.length > 1) fail(`several environments; set VERIFY_RUN to one of: ${runs.join(", ")}`)
+  return JSON.parse(fs.readFileSync(stateFile(runs[0]), "utf8"))
+}
+
+const which = (name) => capture("bash", ["-c", 'command -v -- "$1"', "bash", name])
+
+// 箱の外の、利用者のサービス。読むだけで、検証の前後で変わっていないことを示すために使う
+function hostServices() {
+  const folder = path.join(os.homedir(), ".config/systemd/user")
+  const units = fs.existsSync(folder) ? fs.readdirSync(folder).filter((name) => name.endsWith(".service")).sort() : []
+  if (units.length === 0) return ""
+  return capture("systemctl", ["--user", "show", "--property=Id,ActiveState,MainPID,ActiveEnterTimestamp", "--", ...units])
+}
+
+function bwrapArguments(state) {
+  const { state: dir, evidence } = dirs(state.run)
+  const uid = process.getuid()
+  const mise = process.env.MISE_DATA_DIR ?? path.join(os.homedir(), ".local/share/mise")
+  const node = path.dirname(path.dirname(process.execPath))
+  return [
+    "--unshare-user", "--unshare-pid", "--unshare-net", "--unshare-ipc", "--unshare-uts", "--unshare-cgroup", "--hostname", "verify",
+    "--clearenv", ...Object.entries(boxEnvironment()).flatMap(([name, value]) => ["--setenv", name, value]),
+    "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
+    // 本物の systemd・D-Bus・tailscaled のソケット、ホーム、ログは、空のもので隠す
+    ...["/run", "/home", "/tmp", "/var/log", "/etc/systemd/user", "/etc/xdg/autostart"].filter((folder) => fs.existsSync(folder)).flatMap((folder) => ["--tmpfs", folder]),
+    ...(os.homedir().startsWith("/home/") ? [] : ["--tmpfs", os.homedir()]),
+    "--dir", "/run/systemd/system", "--perms", "0700", "--dir", `/run/user/${uid}`,
+    "--bind", state.cgroup, "/sys/fs/cgroup",
+    "--ro-bind", path.join(dir, "units"), "/usr/lib/systemd/user",
+    "--ro-bind", path.join(HERE, "box/tailscale"), state.tailscale,
+    "--bind", path.join(dir, "home"), HOME,
+    "--ro-bind", mise, mise, "--ro-bind", mise, path.join(HOME, ".local/share/mise"),
+    ...(node === "/usr" || node.startsWith(mise) ? [] : ["--ro-bind", node, node]),
+    // リポジトリは読み取り専用。書き込む場所だけを、この検証のフォルダに差し替える
+    "--ro-bind", ROOT, ROOT,
+    "--bind", path.join(dir, "tmp"), path.join(ROOT, "tmp"),
+    "--bind", path.join(dir, "storage"), path.join(ROOT, "storage"),
+    "--bind", path.join(evidence, "log"), path.join(ROOT, "log"),
+    "--bind", path.join(dir, "schema.rb"), path.join(ROOT, "db/schema.rb"),
+    "--bind", path.join(RUNS, state.run), path.join(RUNS, state.run),
+    "--info-fd", "3"
+  ]
+}
+
+const boxEnvironment = () => ({
+  HOME, LANG: "C.UTF-8", PATH: "/usr/local/bin:/usr/bin", XDG_RUNTIME_DIR: `/run/user/${process.getuid()}`
+})
+
+function enter(state, command, { folder = ROOT, ...options } = {}) {
+  if (!isOurs(state.box)) fail("the box is not running; run `verify down`, then `verify up`")
+  const environment = Object.entries({ ...boxEnvironment(), VERIFY_INSIDE: state.run }).map(([name, value]) => `${name}=${value}`)
+  return spawnSync("nsenter", [
+    "--target", String(state.box.pid), "--user", "--preserve-credentials", "--mount", "--pid", "--net", "--ipc", "--uts",
+    "env", "-i", "-C", folder, ...environment, ...command
+  ], { stdio: "inherit", encoding: "utf8", ...options })
+}
+
+function inBox(state, command) {
+  const { status, stdout, stderr } = enter(state, command, { stdio: ["ignore", "pipe", "pipe"] })
+  if (status !== 0) fail(`${command.join(" ")} failed in the box:\n${stdout}${stderr}`)
+  return stdout.trim()
+}
+
+async function up() {
+  const run = `${new Date().toISOString().replace(/\D/g, "").slice(0, 14)}-${process.pid}`
+  for (const tool of ["bwrap", "nsenter", "mise", "sqlite3", "chromium"]) which(tool)
+  const { state: dir, evidence } = dirs(run)
+  for (const folder of ["home/.box", "tmp", "storage", "units"]) fs.mkdirSync(path.join(dir, folder), { recursive: true })
+  fs.mkdirSync(path.join(evidence, "log"), { recursive: true })
+  fs.copyFileSync(path.join(ROOT, "db/schema.rb"), path.join(dir, "schema.rb"))
+  // 利用者の PC に入っているほかのサービスを起動しないよう、標準のターゲットだけを渡す
+  for (const unit of ["basic", "default", "sockets", "timers", "paths", "shutdown", "exit"].map((name) => `${name}.target`).concat("app.slice", "systemd-exit.service")) {
+    fs.copyFileSync(path.join("/usr/lib/systemd/user", unit), path.join(dir, "units", unit))
+  }
+
+  // 箱の中の systemd に渡す cgroup。今のプロセスの cgroup の下に作り、本物の systemd には何も頼まない
+  const own = fs.readFileSync("/proc/self/cgroup", "utf8").match(/^0::(.*)$/m)?.[1] ?? fail("cgroup v2 is required")
+  const cgroup = path.join("/sys/fs/cgroup", own, `verify-genkan-${run}`)
+  const state = {
+    run, cgroup, viewport: "desktop", head: capture("git", ["rev-parse", "HEAD"], { cwd: ROOT }),
+    tailscale: fs.realpathSync(which("tailscale")), hostServices: hostServices()
+  }
+  save(state)
+
+  try {
+    fs.mkdirSync(cgroup)
+    const info = fs.openSync(path.join(dir, "bwrap.json"), "w")
+    const log = fs.openSync(path.join(dir, "bwrap.log"), "a")
+    spawn("bash", ["-c", 'echo $$ > "$1/cgroup.procs" && shift && exec bwrap "$@"', "bash", cgroup, ...bwrapArguments(state), path.join(HERE, "box/init")],
+      { detached: true, stdio: ["ignore", log, log, info] }).unref()
+    const pid = await until(`the box to start, see ${dir}/bwrap.log`, () => JSON.parse(fs.readFileSync(path.join(dir, "bwrap.json"), "utf8"))["child-pid"])
+    state.box = { pid, started: startTime(pid) ?? fail(`the box stopped:\n${fs.readFileSync(path.join(dir, "bwrap.log"), "utf8")}`) }
+    save(state)
+    await until("systemd in the box", () => inBox(state, ["systemctl", "--user", "is-system-running"]) === "running", 15000)
+
+    const setup = inBox(state, ["bash", "-c", '"$1" "$2" 2>&1', "bash", path.join(HERE, "box/setup"), ROOT])
+    fs.writeFileSync(path.join(evidence, "setup.log"), `${setup}\n`)
+    inBox(state, ["systemd-run", "--user", "--collect", "--quiet", "--unit=verify-browser", which("chromium"),
+      "--headless=new", "--no-sandbox", "--remote-debugging-port=9222", `--user-data-dir=${HOME}/.box/chromium`, "--no-first-run",
+      "--no-default-browser-check", "--disable-extensions", "--lang=ja", "about:blank"])
+    inBox(state, [process.execPath, fileURLToPath(import.meta.url), "ready"])
+    await doctor(state)
+    console.log(`evidence: ${evidence}`)
+  } catch (error) {
+    await down(state)
+    throw error
+  }
+}
+
+async function doctor(state) {
+  const checks = []
+  const check = (name, fn) => {
+    try { checks.push(["ok  ", name, fn()]) } catch (error) { checks.push(["FAIL", name, error.message]) }
+  }
+  check("box process", () => isOurs(state.box) ? `pid ${state.box.pid}` : fail("not running"))
+  check("sealed from the live environment", () => {
+    // 隠せているかを、名前ではなく中から見えるもので確かめる
+    const seen = inBox(state, ["bash", "-c", 'ls -d "$1"/* /run/tailscale /run/dbus /run/user/*/bus 2>/dev/null; ls /proc/sys/net/ipv4/conf; true', "bash", path.join(os.homedir(), "Work")]).split("\n")
+    const unexpected = seen.filter((name) => ![ROOT, "all", "default", "lo"].includes(name))
+    return unexpected.length ? fail(`visible in the box: ${unexpected.join(", ")}`) : "no live folders, no host sockets, loopback only"
+  })
+  check("only dummy services", () => {
+    const units = inBox(state, ["systemctl", "--user", "list-unit-files", "--type=service", "--no-legend", "--plain"]).split("\n").map((line) => line.split(/\s/)[0])
+    const unexpected = units.filter((name) => !/^(dummy-[\w-]+|genkan|verify-browser|genkan-operation-\d+|systemd-exit)\.service$/.test(name))
+    return unexpected.length ? fail(`unexpected: ${unexpected.join(", ")}`) : units.filter((name) => name !== "systemd-exit.service").join(" ")
+  })
+  check("tailscale is the stand-in", () => inBox(state, ["cat", state.tailscale]) === fs.readFileSync(path.join(HERE, "box/tailscale"), "utf8").trim() ? state.tailscale : fail("the real tailscale is visible"))
+  check("page renders", () => inBox(state, ["curl", "-sf", `${ORIGIN}/apps`]).includes("ダミーのメモ") ? "GET /apps 200" : fail("no dummy app on /apps"))
+  check("browser", () => JSON.parse(inBox(state, ["curl", "-sf", `${DEVTOOLS}/json/version`])).Browser)
+  check("same commit as launch", () => capture("git", ["rev-parse", "HEAD"], { cwd: ROOT }) === state.head ? state.head.slice(0, 7) : fail("HEAD moved since launch; run down and up"))
+  console.log(`run: ${state.run}`)
+  for (const [mark, name, detail] of checks) console.log(`${mark} ${name}: ${detail}`)
+  reportHostServices(state)
+  if (checks.some(([mark]) => mark === "FAIL")) fail("doctor: do not drive this environment")
+}
+
+function reportHostServices(state) {
+  const same = hostServices() === state.hostServices
+  console.log(same ? "ok   host services: unchanged since up" : "NOTE host services changed since up; this tool cannot reach them, so check whether the user did it")
+}
+
+// 消してよいのは、この検証が作った state フォルダだけ。空や別の場所なら止まる
+function stateFolderToRemove(run) {
+  const folder = path.resolve(dirs(run || fail("empty run")).state)
+  if (!/^\d{14}-\d+$/.test(run) || path.relative(RUNS, folder) !== path.join(run, "state")) fail(`refusing to remove ${folder}`)
+  return folder
+}
+
+async function down(state) {
+  const { evidence } = dirs(state.run)
+  if (isOurs(state.box)) {
+    try {
+      fs.writeFileSync(path.join(evidence, "journal.log"), inBox(state, ["journalctl", "--user", "--no-pager", "--output=short-iso"]))
+      fs.writeFileSync(path.join(evidence, "tailscale.log"), inBox(state, ["bash", "-c", "cat ~/.box/tailscale.log 2>/dev/null || true"]))
+    } catch (error) { console.log(`NOTE could not save the logs: ${error.message}`) }
+    process.kill(state.box.pid, "SIGKILL") // 箱の最初のプロセス。止めると、中のプロセスはすべて終わる
+    await until("the box to stop", () => !isOurs(state.box), 8000)
+  }
+  if (path.basename(state.cgroup ?? "") === `verify-genkan-${state.run}` && fs.existsSync(state.cgroup)) {
+    await until("the cgroup to empty", () => { removeCgroup(state.cgroup); return true })
+  }
+  reportHostServices(state)
+  fs.rmSync(stateFolderToRemove(state.run), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
+  console.log(`stopped ${state.run}\nevidence kept: ${evidence}`)
+}
+
+// cgroup は空のフォルダしか消せない（プロセスが残っていれば失敗する）
+function removeCgroup(folder) {
+  for (const entry of fs.readdirSync(folder, { withFileTypes: true })) if (entry.isDirectory()) removeCgroup(path.join(folder, entry.name))
+  fs.rmdirSync(folder)
+}
+
+// --- ブラウザー（CDP） --------------------------------------------------------
+
+class Page {
+  #id = 0
+  #pending = new Map()
+  #listeners = new Map()
+  requests = new Set()
+  lastActivity = Date.now()
+  problems = []
+  dialogs = []
+
+  static async connect(state) {
+    const targets = await (await fetch(`${DEVTOOLS}/json/list`)).json()
+    const page = new Page()
+    page.state = state
+    page.origin = ORIGIN
+    page.socket = new WebSocket(targets.find((target) => target.type === "page").webSocketDebuggerUrl)
+    page.socket.onmessage = ({ data }) => page.#receive(JSON.parse(data))
+    await new Promise((resolve, reject) => { page.socket.onopen = resolve; page.socket.onerror = () => reject(new Error("cannot connect to the browser")) })
+    await page.#setup()
+    return page
+  }
+
+  #receive({ id, method, params, result, error }) {
+    if (id) {
+      const { resolve, reject } = this.#pending.get(id)
+      this.#pending.delete(id)
+      error ? reject(new Error(error.message)) : resolve(result)
+    } else {
+      this.#listeners.get(method)?.(params)
+    }
+  }
+
+  send(method, params = {}) {
+    const id = ++this.#id
+    return new Promise((resolve, reject) => {
+      this.#pending.set(id, { resolve, reject })
+      this.socket.send(JSON.stringify({ id, method, params }))
+    })
+  }
+  on(method, listener) { this.#listeners.set(method, listener) }
+
+  async #setup() {
+    const touch = () => { this.lastActivity = Date.now() }
+    const finished = ({ requestId }) => { this.requests.delete(requestId); touch() }
+    this.on("Network.requestWillBeSent", ({ requestId, loaderId }) => {
+      if (requestId === loaderId) this.requests.clear() // ページの移動。前のページの通信は、終わりの知らせが来ないことがある
+      this.requests.add(requestId)
+      touch()
+    })
+    this.on("Network.loadingFinished", finished)
+    this.on("Network.loadingFailed", finished)
+    this.on("Network.responseReceived", ({ response }) => {
+      if (response.status >= 400) this.problems.push(`HTTP ${response.status} ${response.url}`)
+    })
+    this.on("Runtime.exceptionThrown", ({ exceptionDetails: e }) => this.problems.push(e.exception?.description ?? e.text))
+    this.on("Page.javascriptDialogOpening", ({ type, message }) => {
+      const accept = this.answer === true
+      this.dialogs.push(message)
+      console.log(`${type}: ${message} -> ${accept ? "accept" : "dismiss"}`)
+      if (this.answer === undefined) this.problems.push("unexpected dialog; pass --accept or --dismiss")
+      this.send("Page.handleJavaScriptDialog", { accept })
+    })
+    for (const domain of ["Page", "Runtime", "Network", "DOM", "Accessibility"]) await this.send(`${domain}.enable`)
+    this.problems = [] // enable は過去の例外も送ってくるので、このコマンドの分だけを見る
+    const viewport = VIEWPORTS[this.state.viewport]
+    await this.send("Emulation.setDeviceMetricsOverride", viewport)
+    await this.send("Emulation.setTouchEmulationEnabled", { enabled: viewport.mobile })
+    this.lastActivity = Date.now()
+  }
+
+  // 通信が 300ms 途切れるまで待つ
+  settle() {
+    this.lastActivity = Date.now()
+    return until("network idle", () => this.requests.size === 0 && Date.now() - this.lastActivity > 300, 10000)
+  }
+
+  async evaluate(expression) {
+    const { result, exceptionDetails } = await this.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true })
+    if (exceptionDetails) fail(exceptionDetails.exception?.description ?? exceptionDetails.text)
+    return result.value
+  }
+
+  async goto(target) {
+    const { errorText } = await this.send("Page.navigate", { url: new URL(target, this.origin).href })
+    if (errorText) fail(errorText)
+    await this.settle()
+  }
+
+  async tree() {
+    const { nodes } = await this.send("Accessibility.getFullAXTree")
+    return nodes
+  }
+
+  async find(role, name, within) {
+    let nodes = (await this.tree()).filter((node) => !node.ignored && node.role?.value === role && node.name?.value === name)
+    if (within) {
+      const inside = []
+      for (const node of nodes) {
+        const { object } = await this.send("DOM.resolveNode", { backendNodeId: node.backendDOMNodeId })
+        const { result } = await this.send("Runtime.callFunctionOn", {
+          objectId: object.objectId, functionDeclaration: "function (css) { return Boolean(this.closest(css)) }",
+          arguments: [{ value: within }], returnByValue: true
+        })
+        if (result.value) inside.push(node)
+      }
+      nodes = inside
+    }
+    return nodes
+  }
+
+  one(role, name, within) {
+    return until(`exactly one ${role} "${name}"`, async () => {
+      const found = await this.find(role, name, within)
+      if (found.length > 1) fail(`${found.length} matches; narrow with --within`)
+      return found[0]
+    })
+  }
+
+  mouse(type, { x, y }, options = {}) {
+    return this.send("Input.dispatchMouseEvent", { type, x, y, button: "none", ...options })
+  }
+
+  async clickNode(node) {
+    const target = { backendNodeId: node.backendDOMNodeId }
+    await this.send("DOM.scrollIntoViewIfNeeded", target)
+    const [q] = (await this.send("DOM.getContentQuads", target)).quads
+    if (!q) fail("element is not visible")
+    const point = { x: (q[0] + q[4]) / 2, y: (q[1] + q[5]) / 2 }
+    if (VIEWPORTS[this.state.viewport].mobile) {
+      await this.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] })
+      await this.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+    } else {
+      await this.mouse("mouseMoved", point)
+      await this.mouse("mousePressed", point, { button: "left", clickCount: 1 })
+      await this.mouse("mouseReleased", point, { button: "left", clickCount: 1 })
+    }
+    await this.settle()
+  }
+
+  async press(key) {
+    const keys = { Enter: [13, "\r"], Escape: [27], Tab: [9] }
+    const [code, text] = keys[key] ?? fail(`unsupported key: ${key}`)
+    const event = { key, code: key, windowsVirtualKeyCode: code }
+    await this.send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", text, ...event })
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...event })
+    await this.settle()
+  }
+
+  async snapshot() {
+    const nodes = await this.tree()
+    const byId = new Map(nodes.map((node) => [node.nodeId, node]))
+    const lines = [`url: ${await this.evaluate("location.href")}`, `viewport: ${this.state.viewport}`]
+    const skip = new Set(["none", "generic", "StaticText", "InlineTextBox", "ListMarker"])
+    const walk = (node, depth) => {
+      const role = node.role?.value
+      const name = node.name?.value ?? ""
+      const text = role === "StaticText" && byId.get(node.parentId)?.name?.value !== name && name.trim()
+      const show = !node.ignored && (!skip.has(role) || text)
+      if (show) {
+        const props = (node.properties ?? []).filter((p) => ["checked", "disabled", "focused"].includes(p.name) && String(p.value.value) !== "undefined")
+          .filter((p) => p.name === "checked" || p.value.value === true).map((p) => `${p.name}=${p.value.value}`)
+        if (node.value?.value) props.push(`value=${JSON.stringify(node.value.value)}`)
+        lines.push(`${"  ".repeat(depth)}- ${text ? "text" : role} ${JSON.stringify(name)}${props.length ? ` [${props.join(" ")}]` : ""}`)
+      }
+      for (const id of node.childIds ?? []) if (byId.has(id)) walk(byId.get(id), depth + (show ? 1 : 0))
+    }
+    walk(nodes[0], 0)
+    return lines.join("\n")
+  }
+
+  async screenshot() {
+    const { data } = await this.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true })
+    return Buffer.from(data, "base64")
+  }
+}
+
+async function withPage(state, fn) {
+  const page = await Page.connect(state)
+  try {
+    await fn(page)
+    if (page.problems.length) fail(`page problems:\n${page.problems.join("\n")}`)
+  } finally {
+    page.socket.close()
+  }
+}
+
+// --- 証拠 -------------------------------------------------------------------
+
+function keep(state, label, extension, content) {
+  if (!/^[\w-]+$/.test(label)) fail("LABEL: use letters, digits, - and _")
+  const file = path.join(dirs(state.run).evidence, `${label}.${extension}`)
+  if (fs.existsSync(file)) fail(`already exists, pick another label: ${file}`)
+  fs.writeFileSync(file, content)
+  console.log(`saved: ${file}`)
+}
+
+function log(state, argv, outcome) {
+  fs.appendFileSync(path.join(dirs(state.run).evidence, "commands.log"), `${new Date().toISOString()} ${argv.map((arg) => JSON.stringify(arg)).join(" ")} => ${outcome}\n`)
+}
+
+// 画面の外で起きたことを、genkan を通さずに調べる
+async function describeState() {
+  const query = (file, sql) => fs.existsSync(file) ? capture("sqlite3", ["-readonly", "-header", "-separator", " | ", file, sql]) || "(none)" : "(no database)"
+  const list = (folder) => fs.existsSync(folder) ? fs.readdirSync(folder).sort() : []
+  const git = (folder, ...args) => capture("git", args, { cwd: folder })
+  const lines = ["## services"]
+  for (const file of list(`${HOME}/.config/systemd/user`).filter((name) => name.endsWith(".service"))) {
+    const values = Object.fromEntries(capture("systemctl", ["--user", "show", "--property=ActiveState,MainPID,UnitFileState,WorkingDirectory,Environment", file]).split("\n").map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]))
+    const port = values.Environment.match(/\bPORT=(\d+)/)?.[1]
+    let answer = "no answer"
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(3000) })
+      answer = file === "genkan.service" ? `HTTP ${response.status}` : (await response.text()).trim().replaceAll("\n", " / ")
+    } catch { /* 停止中 */ }
+    lines.push(`${file} ${values.ActiveState} pid=${values.MainPID} ${values.UnitFileState} port=${port} | ${answer}`)
+  }
+  lines.push("", "## folders (~/Work)")
+  for (const name of list(`${HOME}/Work`)) {
+    const folder = `${HOME}/Work/${name}`
+    lines.push(`${name} ${git(folder, "log", "-1", "--format=%h %s")}${git(folder, "status", "--porcelain") && " (dirty)"}`)
+  }
+  lines.push("", "## databases")
+  for (const name of list(`${HOME}/Work`).filter((name) => !name.endsWith("-live"))) {
+    const live = [`${HOME}/.local/share/${name}/production.sqlite3`, `${HOME}/Work/${name}-live/storage/production.sqlite3`].find((file) => fs.existsSync(file))
+    for (const [kind, file] of [["live", live ?? ""], ["development", `${HOME}/Work/${name}/storage/development.sqlite3`]]) {
+      if (fs.existsSync(file)) lines.push(`${name} ${kind}: ${query(file, "SELECT * FROM memos").replaceAll("\n", " / ")}`)
+    }
+    const saved = list(`${HOME}/Work/${name}/storage`).filter((file) => file.startsWith("development-before-pull-"))
+    if (saved.length) lines.push(`${name} saved development databases: ${saved.join(" ")}`)
+    lines.push(`${name} backups: ${list(`${HOME}/.local/share/${name}/backups`).join(" ") || "(none)"}`)
+  }
+  lines.push("", "## published (tailscale stand-in)", list(`${HOME}/.box/serve`).join(" ") || "(none)")
+  const database = path.join(ROOT, "storage/development.sqlite3")
+  lines.push("", "## genkan", query(database, "SELECT id, name, service, position, hidden, seed_on_upgrade, added_at IS NOT NULL AS added FROM apps ORDER BY position"),
+    "", query(database, "SELECT o.id, a.service, o.kind, o.status, o.message FROM operations o JOIN apps a ON a.id = o.app_id ORDER BY o.id"))
+  return lines.join("\n")
+}
+
+// --- コマンド ----------------------------------------------------------------
+
+async function main(argv) {
+  if (argv[0] === "exec" && !INSIDE) {
+    const state = current()
+    const { status } = enter(state, argv.slice(1), { folder: HOME })
+    log(state, argv, `exit ${status}`)
+    process.exitCode = status ?? 1
+    return
+  }
+
+  const { values: opts, positionals: [command, ...args] } = parseArgs({
+    args: argv, allowPositionals: true,
+    options: {
+      accept: { type: "boolean" }, dismiss: { type: "boolean" }, absent: { type: "boolean" },
+      within: { type: "string" }, timeout: { type: "string" }
+    }
+  })
+  const need = (count) => args.length === count || fail(`wrong arguments for ${command}; see verify help`)
+
+  if (!command || command === "help") return console.log(HELP)
+  if (command === "up") return up()
+  if (!INSIDE) {
+    const state = current()
+    if (command === "doctor") return doctor(state)
+    if (command === "down") return down(state)
+    process.exitCode = enter(state, [process.execPath, fileURLToPath(import.meta.url), ...argv]).status ?? 1
+    return
+  }
+
+  const state = JSON.parse(fs.readFileSync(stateFile(INSIDE), "utf8"))
+  const timeout = opts.timeout ? Number(opts.timeout) * 1000 : TIMEOUT
+  const commands = {
+    goto: (page) => need(1) && page.goto(args[0]),
+    click: async (page) => {
+      need(2)
+      if (opts.accept || opts.dismiss) page.answer = Boolean(opts.accept)
+      const node = await page.one(args[0], args[1], opts.within)
+      if (node.properties?.some((p) => p.name === "disabled" && p.value.value)) fail(`${args[0]} "${args[1]}" is disabled`)
+      await page.clickNode(node)
+      if (page.answer !== undefined && page.dialogs.length === 0) fail("no dialog appeared")
+    },
+    fill: async (page) => {
+      need(2)
+      const node = await page.one("textbox", args[0], opts.within)
+      await page.send("DOM.focus", { backendNodeId: node.backendDOMNodeId })
+      await page.evaluate("document.activeElement.select()")
+      if (args[1]) await page.send("Input.insertText", { text: args[1] })
+      else await page.evaluate("document.execCommand('delete')")
+    },
+    expect: async (page) => {
+      need(2)
+      await until(`${args[0]} "${args[1]}"${opts.absent ? " to be absent" : ""}`, async () => (await page.find(args[0], args[1], opts.within)).length > 0 === !opts.absent, timeout)
+    },
+    "expect-text": async (page) => {
+      need(1)
+      const text = `[...document.querySelectorAll(${JSON.stringify(opts.within ?? "body")})].map((el) => el.innerText).join("\\n")`
+      await until(`text "${args[0]}"${opts.absent ? " to be absent" : ""}`, async () => (await page.evaluate(text)).includes(args[0]) === !opts.absent, timeout)
+    },
+    "expect-url": (page) => need(1) && until(`url ${args[0]}`, async () => await page.evaluate("location.pathname") === args[0], timeout),
+    snapshot: async (page) => {
+      const text = await page.snapshot()
+      console.log(text)
+      if (args[0]) keep(state, args[0], "aria.txt", `${text}\n`)
+    },
+    screenshot: async (page) => need(1) && keep(state, args[0], "png", await page.screenshot())
+  }
+
+  try {
+    if (command === "ready") {
+      await until("genkan and dummy-memo to answer", async () => (await fetch(`${ORIGIN}/up`)).ok && (await fetch("http://127.0.0.1:3201/up")).ok, 40000)
+      await until("browser", async () => (await fetch(`${DEVTOOLS}/json/version`)).ok, 15000)
+      await withPage(state, (page) => page.goto("/"))
+    } else if (command === "state") {
+      const text = await describeState()
+      console.log(text)
+      if (args[0]) keep(state, args[0], "state.txt", `${text}\n`)
+    } else if (command === "commit") {
+      need(2)
+      if (!["good", "broken"].includes(args[1])) fail("commit: good or broken")
+      console.log(capture(path.join(HERE, "box/setup"), ["--commit", ...args]))
+    } else if (command === "viewport") {
+      need(1)
+      if (!Object.hasOwn(VIEWPORTS, args[0])) fail("viewport: desktop or phone")
+      state.viewport = args[0]
+      save(state)
+      await withPage(state, (page) => page.goto("/"))
+    } else {
+      const action = Object.hasOwn(commands, command) ? commands[command] : fail(`unknown command: ${command}; see verify help`)
+      await withPage(state, action)
+    }
+    log(state, argv, "ok")
+    console.log(`ok: ${command}`)
+  } catch (error) {
+    log(state, argv, `FAIL ${error.message}`)
+    throw error
+  }
+}
+
+main(process.argv.slice(2)).catch((error) => {
+  console.error(`FAIL: ${error.message}`)
+  process.exitCode = 1
+})

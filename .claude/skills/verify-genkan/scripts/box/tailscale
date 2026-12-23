@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+# tailscale の代役。サンドボックスでは /usr/bin/tailscale の代わりにこれが動く。
+# 公開したポートを ~/.box/serve に覚えるだけで、どこにも公開しない。呼ばれた引数は ~/.box/tailscale.log に残す。
+set -eu
+ports=/home/verify/.box/serve
+mkdir -p "$ports"
+echo "$*" >> /home/verify/.box/tailscale.log
+
+case "$*" in
+  "status --self --json") echo '{"Self":{"DNSName":""}}' ;; # 名前がないので、「開く」は http://localhost:PORT/ になる
+  "serve status --json")
+    list=$(cd "$ports" && ls | sed 's/.*/"&":{"HTTPS":true}/' | paste -sd,)
+    echo "{\"TCP\":{$list}}" ;;
+  serve*--https=*)
+    port=$(sed -nE 's/.*--https=([0-9]+).*/\1/p' <<< "$*")
+    if [ "${*: -1}" = off ]; then rm "${ports:?}/${port:?}"; else echo "${*: -1}" > "${ports:?}/${port:?}"; fi ;;
+  *) echo "tailscale stand-in: unsupported: $*" >&2; exit 1 ;;
+esac
