@@ -276,7 +276,7 @@ Fizzy から取り入れないもの：CSS のネスト、`@layer`、部品ご�
 - `tailscale serve` の設定と解除は、サービスの起動後と停止後の処理（`ExecStartPost` / `ExecStopPost`）で行う。genkan が止まっていても各自作アプリは開ける。
 - DB は普段使い用フォルダの `storage/` に、Rails の既定のまま置く。`DATABASE_PATH` を読まない自作アプリが多いため。普段使い用フォルダを消すとデータも消えるので、genkan からは消さない。
 - `SOLID_QUEUE_IN_PUMA=true` を渡し、ジョブを Puma の中で動かす。
-- バックアップは `~/.local/share/<名前>/backups/` に置く。毎日のバックアップは、追加済みの自作アプリすべての分を genkan が作り、30日分を残す。`DATABASE_PATH` で DB の場所を決めているものは、DB の隣の `backups/` に置く。4:20 に PC が動いていない日は作られない。対象は本体の DB のみで、Active Storage の添付ファイルは含まない。
+- バックアップは `~/.local/share/<名前>/backups/` に置く。毎日のバックアップは、追加済みの自作アプリすべての分を genkan が作り、30日分を残す。`DATABASE_PATH` で DB の場所を決めているものは、DB の隣の `backups/` に置く。PC がついていることの多い 12:00 に作る。その時刻に PC が動いていない日は作られない。対象は本体の DB のみで、Active Storage の添付ファイルは含まない。
 
 専用手順では、普段使い用フォルダの場所は自作アプリ側の決まりに従う（shopping の既定は `~/Work/shopping-live`）。
 
