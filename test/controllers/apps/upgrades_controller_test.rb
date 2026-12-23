@@ -34,6 +34,15 @@ class Apps::UpgradesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".flash--alert", text: /確かめられませんでした/
   end
 
+  test "更新できない理由を示し、押せないようにする" do
+    @source.rename work.join("moved")
+    get new_app_upgrade_path(@app)
+
+    assert_select ".flash--alert", text: /開発用フォルダ/
+    assert_select "button[disabled]", text: "更新する"
+    assert_select "p", text: /最新です/, count: 0
+  end
+
   test "更新を始めて、実行中は二重に始めない" do
     post app_upgrade_path(@app)
     assert_redirected_to app_operation_path(@app, @app.operations.last)

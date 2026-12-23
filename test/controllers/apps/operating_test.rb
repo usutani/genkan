@@ -20,6 +20,15 @@ class Apps::OperatingTest < ActionDispatch::IntegrationTest
     assert_match "失敗の理由", flash[:alert]
   end
 
+  test "genkan 自身の再起動は、進み具合を表示する" do
+    app = apps(:genkan)
+    post app_restart_path(app)
+
+    assert_redirected_to app_operation_path(app, app.operations.last)
+    follow_redirect!
+    assert_select "[data-controller=refresh]", 1
+  end
+
   test "genkan 自身の停止は断る" do
     delete app_run_path(apps(:genkan))
 

@@ -8,6 +8,10 @@ status_path, *command = ARGV
 abort "Usage: script/detached STATUS_FILE COMMAND [ARG...]" if command.empty?
 
 $stdout.sync = true
+
+# 止められても、コマンドが後始末を終えるまで待つ。先に終わると、systemd が後始末の途中のコマンドをもう一度止める
+trap("TERM") { }
+
 code = begin
   pid = Process.spawn(*command, in: File::NULL)
   status = Process.wait2(pid).last

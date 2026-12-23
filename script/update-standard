@@ -1,7 +1,6 @@
 #!/usr/bin/env ruby
 
-# 普段使い用の環境を、既定ブランチの最新のコミットに更新する。
-# サービスが DATABASE_PATH で DB の場所を決めているときは、環境変数でも渡す。
+# 普段使い用の環境を、既定ブランチの最新のコミットに更新する。サービスと同じ環境変数を渡して実行する。
 #
 #   script/update-standard BRANCH LIVE SERVICE PORT DATABASE BACKUP_DIR MISE [--seed]
 
@@ -16,6 +15,9 @@ unless Live.capture("git", "status", "--porcelain", chdir: live).empty?
   abort "Error: #{live} has local changes. Commit them in the development folder instead."
 end
 
+# DB がないまま進むと、sqlite3 が空の DB を作り、それをバックアップしてしまう
+abort "Error: the database #{database} is missing or empty." unless File.size?(database)
+
 Live.step "Backing up the database"
 FileUtils.mkdir_p backup_dir
 backup = File.join(backup_dir, "production-#{Time.now.strftime("%Y%m%d-%H%M%S")}.sqlite3")
@@ -24,29 +26,36 @@ puts backup
 Dir.glob(File.join(backup_dir, "production-*.sqlite3")).sort.reverse.drop(BACKUPS_TO_KEEP).each { |path| File.delete(path) }
 
 previous = Live.capture("git", "rev-parse", "HEAD", chdir: live)
-
-Live.step "Checking out #{branch}"
-Live.run! "git", "checkout", "--detach", branch, chdir: live
+manifests = Dir.glob(File.join(live, "public/assets/.*manifest*.json")).to_h { |path| [ path, File.binread(path) ] }
 
 begin
+  Live.step "Checking out #{branch}"
+  Live.run! "git", "checkout", "--detach", branch, chdir: live
   Live.build! mise, live: live
-rescue SystemExit
-  # DB にはまだ触れていないので、動いているコードに合わせて戻す
+  Live.check_database! mise, database, live: live
+rescue SystemExit, SignalException
+  # DB にはまだ触れていないので、元のコミットに戻す。PC の終了などで止められたときも、戻し終えるまで続ける
+  trap "TERM", "IGNORE"
   Live.step "Going back to the previous commit"
-  Live.run! "git", "checkout", "--detach", previous, chdir: live
+  Live.run! "git", "checkout", "--force", "--detach", previous, chdir: live
+  manifests.each { |path, content| File.binwrite(path, content) }
+  # 更新の間に開いた画面は、新しいコミットのテンプレートを読み込んでいる。動いていれば、起動し直して元に戻す
+  system "systemctl", "--user", "try-restart", service
   raise
 end
 
 Live.step "Migrating the database"
 Live.rails_run! mise, "bin/rails", "db:prepare", live: live
 
+Live.step "Restarting #{service}"
+Live.run! "systemctl", "--user", "restart", service, chdir: live
+Live.wait_until_healthy! service, port
+
+# 再起動のあとに投入する。失敗しても、新しい DB に合った新しいコードで動き続ける。
+# シードが登録したジョブも、そのクラスを知っている新しいワーカーが受け取る
 if seed == "--seed"
   Live.step "Seeding the database"
   Live.rails_run! mise, "bin/rails", "db:seed", live: live
 end
-
-Live.step "Restarting #{service}"
-Live.run! "systemctl", "--user", "restart", service, chdir: live
-Live.wait_until_healthy! service, port
 
 puts "Done: running #{Live.capture("git", "rev-parse", "--short", "HEAD", chdir: live)}."

@@ -22,6 +22,36 @@ class UnitTest < ActiveSupport::TestCase
     assert_equal({ "TITLE" => "My Notes", "PORT" => "7201" }, Unit.new("notes").environment)
   end
 
+  test "EnvironmentFile の値を、Environment の値より優先する" do
+    work.join("app.env").write "DATABASE_PATH=/data/production.sqlite3\nSECRET=秘密\n"
+    @units["notes"] = { "WorkingDirectory" => "/home/me/Work/notes-live", "Environment" => %(PORT=7201 DATABASE_PATH=/old.sqlite3 "TITLE=My Notes"),
+      "EnvironmentFiles" => [ "#{work.join("missing.env")} (ignore_errors=yes)", "#{work.join("app.env")} (ignore_errors=no)" ] }
+    unit = Unit.new("notes")
+
+    assert_equal 7201, unit.port
+    assert_equal Pathname("/data/production.sqlite3"), unit.database_path
+    assert_equal [ "--setenv=PORT=7201", "--setenv=DATABASE_PATH=/old.sqlite3", "--setenv=TITLE=My Notes",
+      "--property=EnvironmentFile=-#{work.join("missing.env")}", "--property=EnvironmentFile=#{work.join("app.env")}" ], unit.environment_options
+  end
+
+  test "EnvironmentFile を systemd と同じ書式で読む" do
+    work.join("app.env").write <<~ENV
+      # コメント
+      ; これも
+      PLAIN=one two\s
+      DOUBLE="with \\"quotes\\" and $dollar"
+      SINGLE='single # not comment'
+      TRAILING=value # kept
+      EMPTY=
+      代入のない行
+       INDENTED = spaced
+    ENV
+    file = Unit::EnvironmentFile.new("#{work.join("app.env")} (ignore_errors=no)")
+
+    assert_equal({ "PLAIN" => "one two", "DOUBLE" => %(with "quotes" and $dollar), "SINGLE" => "single # not comment",
+      "TRAILING" => "value # kept", "EMPTY" => "", "INDENTED" => "spaced" }, file.read)
+  end
+
   test "存在しないサービス" do
     unit = Unit.new("missing")
 

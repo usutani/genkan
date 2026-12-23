@@ -12,14 +12,19 @@ class AppTest < ActiveSupport::TestCase
     assert_command "systemctl", "--user", "restart", "shopping.service"
   end
 
-  test "genkan 自身は停止できず、再起動は終わるのを待たない" do
-    app = apps(:genkan)
-
-    assert_raises(Command::Failed) { app.stop }
+  test "genkan 自身は停止できない" do
+    assert_raises(Command::Failed) { apps(:genkan).stop }
     assert_no_command "systemctl", "--user", "stop"
+  end
 
-    app.restart
-    assert_command "systemctl", "--user", "restart", "--no-block", "genkan.service"
+  test "genkan 自身は、道連れに止まらないように切り離して再起動する" do
+    operation = apps(:genkan).restart
+    assert operation.processing?
+    assert_equal [ Rails.root.join("script/restart").to_s, "genkan" ], launched_command.last(2)
+    assert_no_command "systemctl", "--user", "restart"
+
+    finish operation
+    assert operation.completed?
   end
 
   test "systemctl の失敗を記録する" do
@@ -67,6 +72,30 @@ class AppTest < ActiveSupport::TestCase
     assert_equal 2, app.operations.count
   end
 
+  test "開発用フォルダを移したものを追加し直すと、前の記録を引き継ぐ" do
+    create_live_source
+    @units["notes"] = { "ActiveState" => "active", "WorkingDirectory" => work.join("notes-live").to_s, "Environment" => "PORT=3301" }
+    app = add_source("メモ")
+    app.update! seed_on_upgrade: true
+
+    work.join("moved").mkpath
+    work.join("notes").rename work.join("moved/notes")
+    git work.join("moved/notes"), "worktree", "repair"
+
+    assert_equal app, add_source("メモ", from: work.join("moved"))
+    assert_equal work.join("moved/notes").to_s, app.reload.source_path
+    assert app.seed_on_upgrade?
+    assert_equal 2, app.operations.count
+  end
+
+  test "mise がなければ、理由を示して始めない" do
+    create_source
+    Command.stubs(:find).with("mise").returns(nil)
+
+    assert_equal "mise が見つかりません", assert_raises(Command::Failed) { add_source("メモ") }.message
+    assert_nil launched_command
+  end
+
   test "bin/setup-live があれば、それを開発用フォルダで実行する" do
     path = create_source(files: { "bin/setup-live" => "" })
     add_source "メモ"
@@ -84,8 +113,8 @@ class AppTest < ActiveSupport::TestCase
   end
 
   private
-    def add_source(name)
-      with_source_directories(work) { App.add(Source.all.find { it.service == "notes" }, name: name) }
+    def add_source(name, from: work)
+      with_source_directories(from) { App.add(Source.all.find { it.service == "notes" }, name: name) }
     end
 
     def finish(operation, code = 0)

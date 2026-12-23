@@ -105,7 +105,8 @@ rails_env = {
   "RAILS_ENV" => "production",
   "DATABASE_PATH" => DATABASE_PATH,
   "SECRET_KEY_BASE_DUMMY" => "1",
-  "BUNDLE_GEMFILE" => File.join(LIVE_DIR, "Gemfile")
+  "BUNDLE_GEMFILE" => File.join(LIVE_DIR, "Gemfile"),
+  "BUNDLE_FROZEN" => "true" # Gemfile.lock を書き直させない。変更が残ると、更新できなくなる
 }
 
 step "Installing gems"

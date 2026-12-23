@@ -70,7 +70,17 @@ end
 Live.build! mise, live: live
 
 Live.step "Preparing the database"
-Live.rails_run! mise, "bin/rails", "db:prepare", live: live
+databases = Dir.glob(File.join(live, "storage/*.sqlite3"))
+begin
+  Live.rails_run! mise, "bin/rails", "db:prepare", live: live
+rescue SystemExit, SignalException
+  # シードは DB を作ったときにだけ投入される。作りかけの DB を残すと、やり直してもデータが入らないので、
+  # ここで作ったものだけを消す
+  (Dir.glob(File.join(live, "storage/*.sqlite3")) - databases).each do |path|
+    FileUtils.rm_f [ path, "#{path}-wal", "#{path}-shm" ]
+  end
+  raise
+end
 
 Live.step "Starting the #{service} service on port #{port}"
 FileUtils.mkdir_p File.dirname(unit_path)

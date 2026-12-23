@@ -35,6 +35,11 @@ class Repository
     git("cat-file", "-e", "#{commit}:#{path}").success?
   end
 
+  # フォルダにあるファイルが、コミットのものと同じか
+  def matches?(commit, path)
+    git("diff", "--quiet", commit, "--", path).success?
+  end
+
   def commit?(revision)
     git("rev-parse", "--verify", "--quiet", "#{revision}^{commit}").success?
   end

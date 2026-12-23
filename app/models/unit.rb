@@ -1,6 +1,6 @@
 # systemd のユーザーサービス。状態と設定を読み、起動・停止する。
 class Unit
-  PROPERTIES = %w[ Id LoadState ActiveState WorkingDirectory Environment ActiveEnterTimestampMonotonic ]
+  PROPERTIES = %w[ Id LoadState ActiveState WorkingDirectory Environment EnvironmentFiles ActiveEnterTimestampMonotonic ]
   LOG_LINES = 200
   BOOT_PERIOD = 30.seconds
 
@@ -29,8 +29,14 @@ class Unit
 
     def read_properties(ids)
       Command.run("systemctl", "--user", "show", "--property=#{PROPERTIES.join(",")}", "--", *ids).output
-        .split(/\n\n+/).map { |section| section.lines.to_h { it.chomp.split("=", 2) } }
+        .split(/\n\n+/).map { parse_properties it }
     end
+
+    private
+      # EnvironmentFiles は、ファイルの数だけ行が続く
+      def parse_properties(section)
+        section.lines(chomp: true).map { it.split("=", 2) }.group_by(&:first).transform_values { |pairs| pairs.map(&:last).join("\n") }
+      end
   end
 
   def initialize(name, properties = nil)
@@ -73,8 +79,14 @@ class Unit
     Pathname(properties["WorkingDirectory"].delete_prefix("!")) if properties["WorkingDirectory"].present?
   end
 
+  # サービスに渡る環境変数。systemd と同じく、EnvironmentFile= のものを優先する
   def environment
-    @environment ||= Shellwords.split(properties["Environment"].to_s).filter_map { it.split("=", 2) if it.include?("=") }.to_h
+    @environment ||= environment_files.map(&:read).reduce(inline_environment, :merge)
+  end
+
+  # 同じ環境変数で別のコマンドを動かすときに、systemd-run に渡す引数。ファイルは、中身が見えないように場所で渡す
+  def environment_options
+    [ *inline_environment.map { |name, value| "--setenv=#{name}=#{value}" }, *environment_files.map { "--property=EnvironmentFile=#{it}" } ]
   end
 
   def port
@@ -106,8 +118,8 @@ class Unit
     control "stop"
   end
 
-  def restart(wait: true)
-    control "restart", *("--no-block" unless wait)
+  def restart
+    control "restart"
   end
 
   private
@@ -115,8 +127,16 @@ class Unit
       @properties ||= self.class.read_properties([ "#{name}.service" ]).first || {}
     end
 
-    def control(*arguments)
-      Command.run! "systemctl", "--user", *arguments, "#{name}.service"
+    def inline_environment
+      Shellwords.split(properties["Environment"].to_s).filter_map { it.split("=", 2) if it.include?("=") }.to_h
+    end
+
+    def environment_files
+      properties["EnvironmentFiles"].to_s.lines(chomp: true).map { EnvironmentFile.new(it) }
+    end
+
+    def control(action)
+      Command.run! "systemctl", "--user", action, "#{name}.service"
       @properties = @environment = nil
     end
 end

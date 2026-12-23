@@ -66,6 +66,6 @@ class Publication
     end
 
     def tailscale
-      Command.find("tailscale") || raise(Command::Failed, "tailscale が見つかりません")
+      Command.find!("tailscale")
     end
 end

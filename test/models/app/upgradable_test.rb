@@ -88,9 +88,55 @@ class App::UpgradableTest < ActiveSupport::TestCase
     assert_not @app.own_upgrade_script?
     @app.upgrade
 
-    command = launched_command.drop(launched_command.index("--") + 1)
-    assert_equal [ "env", "DATABASE_PATH=/home/me/data/production.sqlite3", RbConfig.ruby ], command.first(3)
-    assert_equal [ "/home/me/data/production.sqlite3", "/home/me/data/backups", "/usr/bin/mise" ], command.last(3)
+    assert_equal [ "/home/me/data/production.sqlite3", "/home/me/data/backups", "/usr/bin/mise" ], launched_command.last(3)
+  end
+
+  test "genkan のスクリプトには、サービスと同じ環境変数を渡す" do
+    work.join("app.env").write "ADMIN_EMAIL=me@example.com"
+    @units["notes"].merge! "Environment" => "PORT=7201 TITLE=x", "EnvironmentFiles" => "#{work.join("app.env")} (ignore_errors=no)"
+
+    @app.standard!
+    @app.upgrade
+    assert_includes launch_options, "--setenv=TITLE=x"
+    assert_includes launch_options, "--property=EnvironmentFile=#{work.join("app.env")}"
+  end
+
+  test "bin/update-live には、サービスの環境変数を渡さない" do
+    @app.upgrade
+
+    assert_not launch_options.any? { it.include?("PORT=") }
+  end
+
+  test "開発用フォルダで開いている bin/update-live が、反映するコミットのものと違えば更新しない" do
+    git @source, "switch", "-qc", "topic"
+    commit @source, "作りかけ", { "bin/update-live" => "作りかけ" }
+    assert_match "bin/update-live が、反映するコミットのものと違います", @app.upgrade_blocker
+    assert_raises(Command::Failed) { @app.upgrade }
+    assert_nil launched_command
+
+    git @source, "switch", "-q", "master"
+    assert_nil @app.upgrade_blocker
+  end
+
+  test "GitHub で bin/update-live が変わっていても、既定ブランチを開いていれば、取り込んでから実行できる" do
+    commit @upstream, "更新の手順を変える", { "bin/update-live" => "新しい手順" }
+    @app.fetch
+    assert_nil @app.upgrade_blocker
+
+    git @source, "switch", "-qc", "topic"
+    assert_match "bin/update-live", App.find(@app.id).upgrade_blocker
+  end
+
+  test "サービスやフォルダがなければ、何が足りないかを示す" do
+    @app.standard!
+    @units["notes"]["Environment"] = "RAILS_ENV=production"
+    assert_match "PORT の設定がありません", App.find(@app.id).upgrade_blocker
+
+    @units.delete "notes"
+    assert_match "普段使い用のサービスかフォルダが見つかりません", App.find(@app.id).upgrade_blocker
+
+    @source.rename work.join("moved")
+    assert_match "開発用フォルダか、その既定ブランチが見つかりません", App.find(@app.id).upgrade_blocker
   end
 
   test "設定していれば、シードも投入する" do

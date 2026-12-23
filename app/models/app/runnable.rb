@@ -15,9 +15,13 @@ module App::Runnable
     operations.perform("stop") { unit.stop }
   end
 
-  # genkan 自身は、応答を返し終えてから再起動されるように、終わるのを待たない
+  # genkan 自身は、切り離して再起動する。genkan の中から行うと、systemctl も道連れに止まり、失敗と記録される
   def restart
-    operations.perform("restart") { unit.restart(wait: !own?) }
+    if own?
+      operations.launch "restart", "script/restart", service
+    else
+      operations.perform("restart") { unit.restart }
+    end
   end
 
   # genkan 自身を止めると、画面から起動し直せなくなる

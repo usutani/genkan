@@ -61,7 +61,7 @@ module CommandTestHelper
     def unit_output(id)
       properties = @units[id.delete_suffix(".service")]
       defaults = { "Id" => id, "LoadState" => properties ? "loaded" : "not-found", "ActiveState" => "inactive" }
-      defaults.merge(properties.to_h).map { it.join("=") }.join("\n")
+      defaults.merge(properties.to_h).flat_map { |name, values| Array(values).map { "#{name}=#{it}" } }.join("\n")
     end
 
     def assert_command(*expected)
@@ -74,8 +74,14 @@ module CommandTestHelper
 
     # systemd-run で切り離して実行した操作のコマンド
     def launched_command
-      command = @commands.reverse.find { it.first == "systemd-run" }
-      command&.drop(command.index("--") + 1)
+      launch = @commands.reverse.find { it.first == "systemd-run" }
+      launch&.drop(launch.index("--") + 1)
+    end
+
+    # そのときに systemd-run に渡した設定
+    def launch_options
+      launch = @commands.reverse.find { it.first == "systemd-run" }
+      launch.take(launch.index("--"))
     end
 end
 

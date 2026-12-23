@@ -9,7 +9,7 @@ module App::Pullable
     from = backup&.path || database_path
     raise Command::Failed, "データベースが見つかりません：#{from}" unless from&.file?
 
-    operations.launch "pull", "script/pull-live", source_path, from, development_database.path, Command.find("mise")
+    operations.launch "pull", "script/pull-live", source_path, from, development_database.path, Command.find!("mise")
   end
 
   def data_pull_blocker

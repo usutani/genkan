@@ -3,9 +3,10 @@ module App::Addable
 
   class_methods do
     # 稼働中ならそのまま載せ、そうでなければ普段使い用の環境を用意する
+    # 開発用フォルダを移したものは、サービスの名前で見分けて、前の記録を引き継ぐ
     def add(source, name:)
-      find_or_initialize_by(source_path: source.path.to_s).tap do |app|
-        app.update!(name: name, service: source.service, procedure: source.procedure)
+      (find_by(source_path: source.path.to_s) || find_or_initialize_by(service: source.service)).tap do |app|
+        app.update!(name: name, service: source.service, source_path: source.path.to_s, procedure: source.procedure)
 
         if source.live?
           app.operations.perform("add") { app.added }
@@ -18,10 +19,10 @@ module App::Addable
 
   def set_up(source)
     if custom?
-      operations.launch "add", Command.find("mise"), "exec", "--", "bin/setup-live", chdir: source_path
+      operations.launch "add", Command.find!("mise"), "exec", "--", "bin/setup-live", chdir: source_path
     else
       operations.launch "add", "script/setup-standard", source_path, source.branch, default_live_path, service,
-        source.port, Command.find("mise")
+        source.port, Command.find!("mise")
     end
   end
 

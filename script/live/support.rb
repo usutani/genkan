@@ -10,6 +10,13 @@ $stdout.sync = true
 module Live
   HEALTH_TIMEOUT_SECONDS = 60
 
+  # 本体の DB の場所を、rails dbconsole と同じ方法で調べる。DATABASE_URL なども反映される
+  DATABASE_SCRIPT = <<~RUBY
+    require "./config/application"
+    ActiveRecord::Base.configurations = Rails.application.config.database_configuration
+    puts File.expand_path(ActiveRecord::Base.configurations.find_db_config(Rails.env).database)
+  RUBY
+
   module_function
 
   def step(message)
@@ -38,10 +45,21 @@ module Live
 
   def build!(mise, live:)
     step "Installing gems"
-    rails_run! mise, "bundle", "install", live: live
+    # Gemfile.lock を書き直させない。普段使い用フォルダに変更が残ると、次から更新できなくなる
+    rails_run! mise, "bundle", "install", live: live, env: { "BUNDLE_FROZEN" => "true" }
 
     step "Building assets"
     rails_run! mise, "bin/rails", "assets:precompile", live: live
+  end
+
+  # アプリが使う DB が、バックアップした DB と同じかを、触れる前に確かめる
+  def check_database!(mise, database, live:)
+    step "Checking the database"
+    output, status = Open3.capture2(rails_env(live), mise, "exec", "--", "ruby", "-e", DATABASE_SCRIPT, chdir: live)
+    abort "Error: could not find out which database the app uses." unless status.success?
+
+    used = output.lines(chomp: true).last.to_s
+    abort "Error: the app uses #{used}, but genkan backs up #{database}." unless File.identical?(used, database)
   end
 
   def wait_until_healthy!(service, port)

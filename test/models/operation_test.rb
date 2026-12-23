@@ -21,7 +21,7 @@ class OperationTest < ActiveSupport::TestCase
   test "別の自作アプリの操作は同時に実行できる" do
     launch
 
-    assert apps(:genkan).restart.completed?
+    assert apps(:genkan).start.completed?
   end
 
   test "切り離した操作には genkan の環境変数を渡さない" do
@@ -30,6 +30,12 @@ class OperationTest < ActiveSupport::TestCase
 
     assert_equal %w[ PATH LANG ], command.grep(/\A--setenv=/).map { it[/=(\w+)=/, 1] }
     assert_not command.any? { it.include?("DATABASE_PATH") }
+  end
+
+  test "対象のサービスの環境変数を渡せる。PATH と LANG は genkan が決める" do
+    @app.operations.launch("upgrade", "true", environment_of: @app.unit)
+
+    assert_equal %w[ RAILS_ENV PORT DATABASE_PATH PATH LANG ], launch_options.grep(/\A--setenv=/).map { it[/=(\w+)=/, 1] }
   end
 
   test "終了コードのファイルから結果を確定する" do
@@ -63,6 +69,39 @@ class OperationTest < ActiveSupport::TestCase
       assert @app.restart.completed?
       assert operation.reload.failed?
     end
+  end
+
+  test "genkan の中で行う操作は、長くかかっても止まったとみなさない" do
+    operation = @app.operations.perform("backup") do
+      travel(1.minute) { assert_raises(Operation::InProgress) { @app.restart } }
+    end
+
+    assert operation.reload.completed?
+  end
+
+  test "genkan の中で行う操作の途中で genkan が再起動したら失敗にする" do
+    operation = @app.operations.create!(kind: "backup", started_at: 1.day.ago)
+
+    assert @app.restart.completed?
+    assert operation.reload.failed?
+  end
+
+  test "想定外の例外で終わっても、次の操作ができる" do
+    assert_raises(ZeroDivisionError) { @app.operations.perform("backup") { 1 / 0 } }
+
+    assert @app.operations.last.failed?
+    assert @app.restart.completed?
+  end
+
+  test "DB をバックアップから戻して同じ番号になっても、前の結果を読まない" do
+    operation = launch
+    status_file(operation).write("0")
+    Operation.where(id: operation.id).delete_all
+
+    again = @app.operations.create!(id: operation.id, kind: "upgrade", started_at: Time.current)
+    again.launch("true", chdir: work)
+    again.settle
+    assert again.processing?
   end
 
   test "切り離した実行を始められなければ失敗" do

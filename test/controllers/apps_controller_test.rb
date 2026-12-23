@@ -97,6 +97,22 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".flash--alert", text: "表示名を入力してください"
   end
 
+  test "bin/update-live の説明は、それを使うことがあるものにだけ出す" do
+    get edit_app_path(apps(:shopping))
+    assert_select ".section__note", text: /bin\/update-live/
+
+    apps(:shopping).standard!
+    get edit_app_path(apps(:shopping))
+    assert_select ".section__note", text: /bin\/update-live/, count: 0
+  end
+
+  test "一覧から外すと設定が消えることを知らせる" do
+    get edit_app_path(apps(:shopping))
+
+    assert_select ".section__note", text: /シードの投入など）は消えます/
+    assert_select "button[data-turbo-confirm*='シードの投入などの設定は消えます']", text: "一覧から外す"
+  end
+
   test "一覧から外してもサービスには触れない" do
     delete app_path(apps(:shopping))
 

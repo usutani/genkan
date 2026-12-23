@@ -164,7 +164,7 @@ Operation  (app_id, kind, status, message, started_at, finished_at)
 | concern | メソッド |
 |---|---|
 | `App::Addable` | `add`、`added?` |
-| `App::Upgradable` | `upgrade`、`pending_commits`、`incoming_commits`、`fetch`、`upgradable?`、`pull_blocker`（GitHub の変更を入れられない理由）、`failed_upgrade` |
+| `App::Upgradable` | `upgrade`、`pending_commits`、`incoming_commits`、`fetch`、`upgrade_blocker`（更新できない理由）、`pull_blocker`（GitHub の変更を入れられない理由）、`failed_upgrade` |
 | `App::Runnable` | `start`、`stop`、`restart`、`running?`、`stoppable?`（genkan 自身は false） |
 | `App::Backupable` | `back_up`、`backups` |
 | `App::Pullable` | `pull`、`data_pull_blocker`（コピーできない理由） |
@@ -178,6 +178,7 @@ Operation  (app_id, kind, status, message, started_at, finished_at)
 |---|---|
 | `Source` | 探す場所にある自作アプリの候補。2.1 の要件を調べ、足りない理由を返す |
 | `Unit` | systemd のユニットの状態・設定・ログを読み、起動・停止する |
+| `Unit::EnvironmentFile` | ユニットの `EnvironmentFile=` で読み込むファイルを読む |
 | `Repository` | git のコミットと worktree を調べる |
 | `Backup` | バックアップのファイル1つ |
 | `Command` | 外部のコマンドを、シェルを通さずに実行する |
@@ -188,11 +189,12 @@ Operation  (app_id, kind, status, message, started_at, finished_at)
 | `Source::DatabaseConfiguration` | 自作アプリの `database.yml` を別のプロセスで読む（genkan の環境変数を見せない） |
 
 保存するものと、しないもの：
-- 普段使い用のフォルダ、ポート、DB の場所は保存せず、systemd のユニットの `WorkingDirectory` と `Environment` から読む（`DATABASE_PATH` がなければ、DB は `storage/production.sqlite3` とみなす）。
+- 普段使い用のフォルダ、ポート、DB の場所は保存せず、systemd のユニットの `WorkingDirectory` と、`Environment` か `EnvironmentFile` から読む（`DATABASE_PATH` がなければ、DB は `storage/production.sqlite3` とみなす）。
 - 稼働状態、コミット、バックアップの一覧も保存せず、表示するときに調べる。
 - 手順の種類（`procedure`）は追加のときに決めて保存する。標準手順で追加したあとに `bin/update-live` が追加されても使わない。DB の場所が変わり、データが消えたように見えるのを防ぐため。
-- `custom` のものは、反映するコミットに `bin/update-live` があればそれで、なければ genkan の `script/update-standard` で更新する。DB の場所はユニットから読み、`DATABASE_PATH` があればマイグレーションにも渡すので、DB を移す必要はない。
-- 追加を始めた時点で `App` を作り、成功したら `added_at` を入れる。`added_at` があるものが「追加済みの自作アプリ」。失敗したものは追加画面に残し、やり直せるようにする。
+- `custom` のものは、反映するコミットに `bin/update-live` があればそれで、なければ genkan の `script/update-standard` で更新する。このときはサービスと同じ環境変数を渡すので、DB を移す必要はない。
+- 実行する `bin/update-live` は、開発用フォルダで開いているもの。別のブランチを開いているなどで、反映するコミットのものと違えば更新しない。
+- 追加を始めた時点で `App` を作り、成功したら `added_at` を入れる。`added_at` があるものが「追加済みの自作アプリ」。失敗したものは追加画面に残し、やり直せるようにする。開発用フォルダを移したものを追加し直したときは、サービスの名前で見分けて、前の `App` を引き継ぐ。
 - 名前とアイコンの初期値は 2.2 のとおり。
 - 1つの自作アプリに対して同時に実行できる操作は1つだけ。DB の一意制約で守る。ターミナルで直接実行した `bin/update-live` までは防げないので、更新の確認画面に「更新中はターミナルで実行しない」と表示する。
 
@@ -258,9 +260,16 @@ Fizzy から取り入れないもの：CSS のネスト、`@layer`、部品ご�
 2. `bundle install`、`assets:precompile`、`db:prepare` を本番モードで行う。DB を新しく作るときは、Rails の動作としてシードも投入される。
 3. 7201〜7299 から未使用のポートを割り当て（停止中のサービスのポートも、ユニットの `PORT` を調べて避ける。待ち受け中のポートと `tailscale serve` で使用中のポートも避ける）、systemd のユーザーサービスを作って起動し、`/up` で確かめる。
 
-途中で失敗したら、直してコミットし、追加画面からやり直す。作りかけの worktree は、直したあとのコミットに合わせて使う。
+途中で失敗したら、直してコミットし、追加画面からやり直す。作りかけの worktree は、直したあとのコミットに合わせて使う。`db:prepare` に失敗したら、そこで作った DB は消す。残すと、やり直しでシードが投入されないため。
 
-更新：DB のバックアップ → 既定ブランチへの切り替え → gem・アセット・マイグレーション → サービスの再起動 → `/up` で確認。シードは、設定で「更新のたびにシードを投入する」を選んだ自作アプリだけ、マイグレーションのあとに投入する（coffee-recipes のように `db/seeds.rb` を正とするもの）。gem かアセットで失敗したら元のコミットに戻し、動いているものには触れない。マイグレーションより後の失敗では戻さない（DB だけが新しくなるのを避けるため。更新前のバックアップが残る）。
+更新：DB のバックアップ → 既定ブランチへの切り替え → gem・アセット → アプリが使う DB の確認 → マイグレーション → サービスの再起動 → `/up` で確認 → シード。
+
+- バックアップする DB がないときと、アプリが使う DB がバックアップしたものと違うときは、DB に触れずに止める。
+- `Gemfile.lock` は書き直させず、古ければ失敗にする（`BUNDLE_FROZEN`）。普段使い用フォルダに変更が残ると、次から更新できなくなるため。
+- マイグレーションより前に失敗したら、元のコミットに戻して起動し直す。PC の終了などで止められたときも同じ。起動し直すのは、更新の間に初めて開いた画面が、新しいコミットのテンプレートを読み込んでいるため。
+- マイグレーションより後の失敗では戻さない（DB だけが新しくなるのを避けるため。更新前のバックアップが残る）。
+- シードは、設定で「更新のたびにシードを投入する」を選んだ自作アプリだけに投入する（coffee-recipes のように `db/seeds.rb` を正とするもの）。再起動のあとに行うので、失敗しても新しいコードと DB で動き続け、シードが登録したジョブは新しいワーカーが受け取る。
+- 動いているもののフォルダをそのまま書き換えるので、起動してからまだ開いていない画面は、更新の間だけエラーになることがある。
 
 自作アプリに手を加えないための決まり：
 - サービスは `bin/dev` ではなく `bin/rails server -b 127.0.0.1` を直接起動する。`--tailscale` に対応していない `bin/dev` が多いため。
@@ -284,18 +293,19 @@ Fizzy から取り入れないもの：CSS のネスト、`@layer`、部品ご�
 - 切り替えの間は両方が公開してもよい。同じ内容の設定で、同じサービスの起動と停止に合わせて働くため。
 - 自作アプリから公開の処理を外す順番：genkan で公開する → `bin/setup-live` の起動コマンドから `--tailscale` を外して実行し直す → 玄関から開けることを確かめる。`bin/dev --tailscale` は開発用に残してよい。
 
-### 追加と更新は、genkan のプロセスから切り離す
-`systemd-run --user` で一時的なユニットとして、標準手順か専用手順のスクリプトを `mise exec` 経由で実行する。出力と終了コードはファイルに書き、画面はそれを読む。`PATH` と `LANG=C.UTF-8` だけを渡す（`LANG` がないと、Ruby のスクリプトが日本語のコミットの件名を読めずに失敗する）。切り離す理由は次の2つ。
+### 追加と更新、genkan 自身の再起動は、genkan のプロセスから切り離す
+`systemd-run --user` で一時的なユニットとして、標準手順か専用手順のスクリプトを `mise exec` 経由で実行する。出力と終了コードはファイルに書き、画面はそれを読む。`PATH` と `LANG=C.UTF-8` だけを渡す（`LANG` がないと、Ruby のスクリプトが日本語のコミットの件名を読めずに失敗する）。genkan の手順で更新するときだけは、対象のサービスの `Environment` と `EnvironmentFile` も渡し、シードなどがサービスと同じ設定で動くようにする。切り離す理由は次の2つ。
 
 1. **環境変数を引き継がせない。** 専用手順の `bin/setup-live` / `bin/update-live` は、環境変数 `DATABASE_PATH` があればそれを対象の DB とみなす。genkan 自身も `DATABASE_PATH` 付きで動くため、そのまま子プロセスで呼ぶと、shopping の更新が genkan の DB に対して行われてしまう。
-2. **自分自身を更新できるようにする。** 子プロセスのままだと、更新の最後に genkan のサービスを再起動した時点で、更新の処理も一緒に止められる。
+2. **自分自身を更新、再起動できるようにする。** 子プロセスのままだと、genkan のサービスを再起動した時点で、更新の処理や `systemctl` も一緒に止められる。
 
 ### 進み具合と結果
 - `Operation` を作り、その場で `systemd-run` を呼ぶ。出力と終了コードは、genkan の DB と同じフォルダの `operations/<id>/` に書く。
 - 実行中の画面は2秒ごとに読み直す。genkan 自身の更新ではサーバーが一度止まるので、`/up` が応答するときだけ読み直す。
 - 結果は、画面を開いたとき、次の操作を始めるとき、毎分のジョブのどれかで、終了コードのファイルから確定する。
 - 終了コードを残さずに止まっていたら（PC の電源が切れたなど）「失敗」にし、次の操作をできるようにする。
-- 起動・停止・再起動はすぐ終わるので、切り離さずに実行する。genkan 自身の再起動だけは `systemctl --no-block` で依頼し、応答を返してから再起動させる。
+- 起動・停止・再起動はすぐ終わるので、切り離さずに実行する。長くかかっても終わるまで待ち、途中で genkan が再起動したときだけ「失敗」にする。
+- genkan 自身の再起動だけは切り離し、進み具合の画面を表示し終えるように、1秒待ってから行う。
 
 ### 更新の対象
 「更新」ボタン1つで、次の2段階を続けて行う。

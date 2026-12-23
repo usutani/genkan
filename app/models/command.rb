@@ -25,6 +25,10 @@ class Command
       search_path.map { File.join(it, name) }.find { File.executable?(it) && File.file?(it) }
     end
 
+    def find!(name)
+      find(name) || raise(Failed, "#{name} が見つかりません")
+    end
+
     def search_path
       ENV["PATH"].split(File::PATH_SEPARATOR) | [ File.join(Dir.home, ".local/bin"), "/usr/local/bin", "/usr/bin", "/bin" ]
     end

@@ -25,4 +25,5 @@ if pull == "--pull"
   end
 end
 
-Live.run!(*command, chdir: source)
+# このプロセスを置き換える。間に残ると、止められたときに、コマンドの後始末を待たずに先に終わってしまう
+exec(*command, chdir: source)

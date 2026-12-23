@@ -1,7 +1,7 @@
 # 自作アプリに対して行った操作の記録。
 #
-# すぐ終わる操作は perform で実行する。追加と更新は launch で genkan のプロセスから切り離して実行し、
-# 結果はあとからファイルで確かめる（settle）。genkan 自身の更新で genkan が再起動されても、最後まで進む。
+# すぐ終わる操作は perform で実行する。追加と更新、genkan 自身の再起動は launch で genkan のプロセスから切り離して実行し、
+# 結果はあとからファイルで確かめる（settle）。genkan が再起動されても、最後まで進む。
 class Operation < ApplicationRecord
   include Detached
 
@@ -25,8 +25,8 @@ class Operation < ApplicationRecord
       begin_operation(kind).tap { it.perform(&) }
     end
 
-    def launch(kind, *command, chdir: Rails.root)
-      begin_operation(kind).tap { it.launch(*command, chdir: chdir) }
+    def launch(kind, *command, chdir: Rails.root, environment_of: nil)
+      begin_operation(kind).tap { it.launch(*command, chdir: chdir, environment_of: environment_of) }
     end
 
     private
@@ -43,6 +43,9 @@ class Operation < ApplicationRecord
     complete
   rescue Command::Failed, SystemCallError, SQLite3::Exception => error
     fail_with error.message
+  ensure
+    # 想定外の例外で終わっても、次の操作をできるようにする
+    fail_with "途中で止まりました" if processing?
   end
 
   def kind_name

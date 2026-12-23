@@ -1,6 +1,8 @@
 module App::Upgradable
   extend ActiveSupport::Concern
 
+  OWN_SCRIPT = "bin/update-live"
+
   class_methods do
     def fetch_all
       added.each(&:fetch)
@@ -12,15 +14,32 @@ module App::Upgradable
     !source.remote? || source.fetch
   end
 
+  # bin/update-live には、サービスの環境変数を渡さない。DB の場所などはアプリの側で決める
   def upgrade
+    raise Command::Failed, upgrade_blocker if upgrade_blocker
+
     pull = [ "--pull", remote_branch_sha ] if pullable?
-    operations.launch "upgrade", "script/upgrade", source_path, branch, *pull, "--", *upgrade_command
+    operations.launch "upgrade", "script/upgrade", source_path, branch, *pull, "--", *upgrade_command,
+      environment_of: (unit unless own_upgrade_script?)
+  end
+
+  # 更新できない理由
+  def upgrade_blocker
+    if branch.nil?
+      "開発用フォルダか、その既定ブランチが見つかりません：#{source_path}"
+    elsif own_upgrade_script?
+      "開発用フォルダの #{OWN_SCRIPT} が、反映するコミットのものと違います。#{branch} に切り替えるか、変更をコミットしてください" unless own_upgrade_script_ready?
+    elsif !unit.live?
+      "普段使い用のサービスかフォルダが見つかりません：#{service}"
+    elsif port.nil?
+      "サービスに PORT の設定がありません"
+    end
   end
 
   # 自作アプリに bin/update-live があればそれを使い、なければ genkan の手順で更新する。
   # 更新で消えることもあるので、反映するコミットで調べる
   def own_upgrade_script?
-    custom? && source.file_in?(pullable? ? remote_branch_sha : branch_ref, "bin/update-live")
+    custom? && source.file_in?(target, OWN_SCRIPT)
   end
 
   # genkan からの最後の更新が失敗していれば、その操作
@@ -74,6 +93,11 @@ module App::Upgradable
       live_commit&.sha
     end
 
+    # 普段使い用に反映するコミット
+    def target
+      pullable? ? remote_branch_sha : branch_ref
+    end
+
     def branch_ref
       "refs/heads/#{branch}"
     end
@@ -93,15 +117,15 @@ module App::Upgradable
 
     def upgrade_command
       if own_upgrade_script?
-        [ Command.find("mise"), "exec", "--", "bin/update-live" ]
+        [ Command.find!("mise"), "exec", "--", OWN_SCRIPT ]
       else
-        [ *database_environment, RbConfig.ruby, Rails.root.join("script/update-standard"),
-          branch, live_path, service, port, database_path, backup_directory, Command.find("mise"), *("--seed" if seed_on_upgrade?) ]
+        [ RbConfig.ruby, Rails.root.join("script/update-standard"),
+          branch, live_path, service, port, database_path, backup_directory, Command.find!("mise"), *("--seed" if seed_on_upgrade?) ]
       end
     end
 
-    # サービスが DATABASE_PATH で DB の場所を決めていれば、マイグレーションにも同じものを渡す
-    def database_environment
-      [ "env", "DATABASE_PATH=#{database_path}" ] if unit.environment["DATABASE_PATH"]
+    # 実行するのは、開発用フォルダで開いているファイル。既定ブランチを開いていれば、GitHub のコミットを取り込むと新しくなる
+    def own_upgrade_script_ready?
+      (pullable? && source.current_branch == branch) || source.matches?(target, OWN_SCRIPT)
     end
 end

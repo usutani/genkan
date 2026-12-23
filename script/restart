@@ -1,0 +1,13 @@
+#!/usr/bin/env ruby
+
+# サービスを再起動する。genkan 自身を、genkan のプロセスから切り離して再起動するときに使う。
+#
+#   script/restart SERVICE
+
+require_relative "live/support"
+
+service = ARGV.first or abort "Usage: script/restart SERVICE"
+
+sleep 1 # 進み具合の画面を、止まる前に表示し終える
+Live.step "Restarting #{service}"
+Live.run! "systemctl", "--user", "restart", service, chdir: Dir.home
