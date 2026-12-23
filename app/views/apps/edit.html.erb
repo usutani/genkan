@@ -24,7 +24,7 @@
     <p>今の状態：<%= publication_status(@app) %></p>
     <% if @app.published_by_genkan? %>
       <p class="section__note">サービスの起動時に、genkan の設定で公開しています。やめると、アプリが自分で公開していなければ開けなくなります。</p>
-      <%= button_to "genkan での公開をやめる", app_publication_path(@app), method: :delete, class: "button button--danger-ghost",
+      <%= button_to "genkan での公開をやめる", app_publication_path(@app), method: :delete, class: "button button--danger",
             data: { turbo_confirm: "#{@app.name_was}の genkan での公開をやめますか？ 動作中なら再起動します。", turbo_submits_with: "解除しています…" } %>
     <% else %>
       <p class="section__note">有効にすると、サービスの起動時に genkan の設定で公開します。アプリから公開の処理を外すときは、先に有効にしてください。再起動はしません。</p>
@@ -36,6 +36,6 @@
 <section class="section">
   <h2 class="section__title">一覧から外す</h2>
   <p class="section__note">genkan の表示から外すだけです。サービス、フォルダ、データ、公開の設定はそのまま残り、あとでまた追加できます。操作の履歴と、上の設定（表示名やシードの投入など）は消えます。</p>
-  <%= button_to "一覧から外す", @app, method: :delete, class: "button button--danger-ghost",
+  <%= button_to "一覧から外す", @app, method: :delete, class: "button button--danger",
         data: { turbo_confirm: "#{@app.name_was}を一覧から外しますか？ 操作の履歴と、表示名やシードの投入などの設定は消えます。" } %>
 </section>
