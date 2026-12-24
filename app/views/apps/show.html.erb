@@ -58,7 +58,7 @@
   <h2 class="section__title">最近の操作</h2>
   <% if @operations.any? %>
     <%= render "apps/operations/list", operations: @operations %>
-    <p><%= link_to "すべての操作", app_operations_path(@app) %></p>
+    <p><%= link_to "最近の操作（100件まで）", app_operations_path(@app) %></p>
   <% else %>
     <p class="section__note">まだありません。</p>
   <% end %>
