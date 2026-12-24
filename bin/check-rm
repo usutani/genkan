@@ -112,7 +112,7 @@ end
 # 行をまたぐ引用符では開閉を取り違えうるので、後ろが単語の終わりのときだけ閉じる記号とみなす
 def closing_pattern(enclosing)
   case enclosing
-  when "`" then /`(?=["']*(?:\z|[\s;&|)])|[^\x00-\x7F])/
+  when "`" then /`(?=["',.:!?*_]*(?:\z|[\s;&|)\]]|[^\x00-\x7F]))/ # 文章では、後ろに句読点や強調の記号も続く
   when String then /#{enclosing}(?=["'`]*(?:\z|[\s;&|)]))/
   end
 end
@@ -141,8 +141,10 @@ def violations_by_edit(input)
   after = before.public_send(input["replace_all"] ? :gsub : :sub, old.to_s) { new }
   after = new unless before.include?(old.to_s)
 
-  existing = violations(before).map(&:last)
-  violations(after).reject { |_, command| existing.include?(command) }
+  # 同じ文の違反が増えるのも止めるので、数も比べる
+  existing = violations(before).map(&:last).tally
+  existing.default = 0
+  violations(after).reject { |_, command| (existing[command] -= 1) >= 0 }
 end
 
 def violations_by_tool(input)

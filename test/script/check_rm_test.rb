@@ -96,6 +96,18 @@ class CheckRmTest < ActiveSupport::TestCase
     assert_allowed "`rm -rf a`と`$x`"
   end
 
+  test "文章の中のコードは、閉じるバッククォートの後ろに記号が続いても通す" do
+    assert_allowed "Run `rm -rf tmp`, then restart `$x`."
+    assert_allowed "Run `rm -rf tmp`. Then `$x`"
+    assert_allowed "**`rm -rf tmp`**: `$x`"
+    assert_allowed "[`rm -rf tmp`](https://example.com/$x)"
+    assert_allowed 'git commit -m "Run `rm -rf tmp`, then `$x`"'
+
+    assert_violation "Run `rm -rf $x/tmp`, then restart."
+    assert_violation "x=`date\n`; rm -rf /tmp/`cat x`"
+    assert_violation "x=`date\n`; rm -rf /tmp/`./name`"
+  end
+
   test "空の要素があると別のパスになる、配列の連結を見つける" do
     assert_violation 'rm -r "${d[@]:?}/x"'
     assert_violation 'rm -r "/home/${d[@]:?}"'
@@ -128,6 +140,13 @@ class CheckRmTest < ActiveSupport::TestCase
     assert_no_match "$old", @error
     assert_equal 0, hook(file_path: path, old_string: "/bin/sh", new_string: "/bin/bash")
     assert_equal 0, hook(file_path: path, old_string: "$old/x", new_string: '"${old:?}/x"')
+  end
+
+  test "Edit で、前からある違反と同じ文を増やすのを止める" do
+    path = work.join("cleanup.sh").tap { it.write "#!/bin/sh\nrm -r $old/x\ntrue\n" }.to_s
+
+    assert_equal 2, hook(file_path: path, old_string: "true", new_string: "rm -r $old/x")
+    assert_equal 0, hook(file_path: path, old_string: "rm -r $old/x\ntrue", new_string: "true\nrm -r $old/x")
   end
 
   test "Edit の replace_all は、すべて置き換えて調べる" do
