@@ -1,0 +1,64 @@
+#!/usr/bin/env ruby
+
+# rm に渡すパスの変数が、空なら止まる形（"${name:?}"）で書かれているかを調べる。
+# 空のまま実行すると、"$dir/$file" は "/" に、$dir/* は /* になり、別のファイルを消してしまう。
+#
+#   bin/check-rm [FILE...]   ファイルを調べる。指定がなければ、リポジトリのシェルスクリプト、文書、CI の設定
+#   bin/check-rm --hook      Claude Code の PreToolUse フック。標準入力の JSON を調べ、違反なら実行させない
+
+require "json"
+
+# コマンドの区切りまで。git rm などは対象にしない
+RM = /(?<!git )(?<!docker )(?<!podman )(?<![\w$.-])rm[ \t]+(?<arguments>(?:\\\n|[^;&|)<>\n`])*`?)/
+# 変数がすべて ${name:?} の、引用符で囲んだ文字列。bash -c "..." の中の \" も引用符とみなす
+GUARDED = /(?<quote>\\*")(?:[^"\\$`]|\$\{\w+(?:\[[^\]]*\])?:\?[^}"]*\})*\k<quote>/
+
+HELP = <<~TEXT
+  rm のパスの変数は、1つずつ引用符と :? を付けて書いてください。空なら rm の前に止まります。
+    rm -f $dir/*.tmp    →  rm -f -- "${dir:?}/"*.tmp
+    rm "$dir/$file"     →  rm -- "${dir:?}/${file:?}"
+    rm -r "$(command)"  →  dir=$(command) のあとで rm -r -- "${dir:?}"
+  消す前に、その変数が消してよいフォルダを指しているかも確かめてください。
+TEXT
+
+def violations(text)
+  text.to_enum(:scan, RM).filter_map do
+    match = Regexp.last_match
+    line_start = (text[0...match.begin(0)].rindex("\n") || -1) + 1
+    comment = text[line_start...match.begin(0)].match?(/\A\s*#/)
+    [ text[0...match.begin(0)].count("\n") + 1, match[0].strip ] if !comment && unguarded?(match[:arguments])
+  end
+end
+
+def unguarded?(arguments)
+  rest = arguments.gsub(GUARDED, "")
+  rest.include?("$") || rest.match?(/(?:\A|[\s"])`\z/)
+end
+
+def shell?(path, content = nil)
+  content ||= File.file?(path) ? File.binread(path, 200) : ""
+  path.end_with?(".sh", ".bash") || content.to_s.b.match?(/\A#!.*\b(?:ba|da|z)?sh\b/n)
+end
+
+def report(label, found)
+  found.each { |line, command| warn "#{label}:#{line}: #{command}" }
+end
+
+if ARGV == [ "--hook" ]
+  input = JSON.parse($stdin.read).fetch("tool_input", {})
+  text = input["command"] || input["content"] || input["new_string"]
+  path = input["file_path"]
+
+  if text && (path.nil? || shell?(path, input["content"])) && (found = violations(text)).any?
+    report path || "command", found
+    warn HELP
+    exit 2 # フックでは、2 だけが実行を止める
+  end
+else
+  paths = ARGV.any? ? ARGV : `git ls-files -z --cached --others --exclude-standard`.split("\0")
+    .select { File.file?(it) && (it.end_with?(".md", ".yml", ".yaml") || shell?(it)) }
+  found = paths.to_h { [ it, violations(File.read(it, encoding: "UTF-8").scrub) ] }.reject { |_, list| list.empty? }
+
+  found.each { |path, list| report path, list }
+  abort HELP if found.any?
+end
