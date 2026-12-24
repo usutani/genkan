@@ -65,6 +65,9 @@ jobs:
       - name: Lint code for consistent style
         run: bin/rubocop -f github
 
+      - name: Check that commands stop on empty path variables
+        run: bin/check-rm
+
   test:
     runs-on: ubuntu-latest
 
