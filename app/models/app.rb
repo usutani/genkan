@@ -1,6 +1,6 @@
 # genkan に追加した（または追加の途中の）自作アプリ。
 class App < ApplicationRecord
-  include Addable, Runnable, Upgradable, Backupable, Pullable, Publishable, Positioned
+  include Addable, Runnable, Upgradable, Backupable, Restorable, Pullable, Publishable, Positioned
 
   OWN_SERVICE = "genkan"
 

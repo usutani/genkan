@@ -46,7 +46,8 @@
 | 4 | 自作アプリを追加する | 候補の一覧から選び、表示名を確かめて「追加する」を押す。稼働中ならそのまま載り、そうでなければ用意が進む | PC |
 | 5 | 変更を運用環境に反映する | コミットの一覧を見て「更新する」を押す。失敗したら出力を見て、PC で直してもう一度行う | スマホ・PC |
 | 6 | バックアップを取る | 「今すぐバックアップ」を押す | スマホ・PC |
-| 7 | 運用データで開発する | 今のデータかバックアップを選び、「開発環境にコピーする」を押す | PC |
+| 7 | 前のデータに戻す | バックアップを選び、内容を確かめて「この内容に戻す」を押す。違ったら「復元前」を選んで取り消す | スマホ・PC |
+| 8 | 運用データで開発する | 今のデータかバックアップを選び、「開発環境にコピーする」を押す | PC |
 
 genkan 自身の更新と再起動も、3 と 5 の操作で行う。
 
@@ -122,7 +123,7 @@ shopping と coffee-recipes はこの要件を満たす（実機で確認済み�
 - genkan 自身には「停止」を出さない。止めると、画面から起動し直せなくなるため。
 - 更新：運用環境にまだないコミットの一覧を見てから実行する。GitHub にだけあるものも含め、印を付けて区別する。進み具合を表示する。
 - ログ：`journalctl` の直近200行。
-- バックアップ：一覧の表示と、手動での作成。復元は画面では行わない。
+- バックアップ：一覧の表示と、手動での作成。選んだものの内容に運用データを戻せる。genkan 自身だけは画面から戻さない。
 - 運用データを開発環境にコピー：今のデータかバックアップを選び、開発 DB を置き換える。
 - 操作の履歴：いつ何を実行し、成功したか。出力も見られる。
 
@@ -161,7 +162,7 @@ Operation  (app_id, kind, status, message, started_at, finished_at)
 
 - `App has_many :operations, dependent: :destroy`
 - `App#procedure`：enum `standard` / `custom`
-- `Operation#kind`：enum `add` / `upgrade` / `start` / `stop` / `restart` / `backup` / `pull` / `publish` / `unpublish`
+- `Operation#kind`：enum `add` / `upgrade` / `start` / `stop` / `restart` / `backup` / `restore` / `pull` / `publish` / `unpublish`
 - `Operation#status`：enum `processing` / `completed` / `failed`。`message` に失敗の理由を入れる
 
 | concern | メソッド |
@@ -170,6 +171,7 @@ Operation  (app_id, kind, status, message, started_at, finished_at)
 | `App::Upgradable` | `upgrade`、`pending_commits`、`incoming_commits`、`fetch`、`upgrade_blocker`（更新できない理由）、`pull_blocker`（GitHub の変更を入れられない理由）、`failed_upgrade` |
 | `App::Runnable` | `start`、`stop`、`restart`、`running?`、`stoppable?`（genkan 自身は false） |
 | `App::Backupable` | `back_up`、`backups` |
+| `App::Restorable` | `restore`、`restorable?`（genkan 自身は false）、`restore_blocker`（戻せない理由）、`migrations_to_apply` |
 | `App::Pullable` | `pull`、`data_pull_blocker`（コピーできない理由） |
 | `App::Publishable` | `publish`、`unpublish`、`publishable?`、`published?` |
 | `App::Positioned` | `move_to` |
@@ -184,6 +186,7 @@ Operation  (app_id, kind, status, message, started_at, finished_at)
 | `Unit::EnvironmentFile` | ユニットの `EnvironmentFile=` で読み込むファイルを読む |
 | `Repository` | git のコミットと worktree を調べる |
 | `Backup` | バックアップのファイル1つ |
+| `SchemaVersions` | DB に適用済みのマイグレーションの番号を読む |
 | `Command` | 外部のコマンドを、シェルを通さずに実行する |
 | `DevelopmentDatabase` | 開発 DB の場所と、使用中かどうかを調べる |
 | `Publication` | 専用手順の自作アプリを genkan が公開する設定（drop-in） |
@@ -217,6 +220,7 @@ resources :apps do
     resource  :position,   only: :update                # ランチャーの並び順
     resource  :publication, only: %i[ create destroy ]  # genkan での公開／公開の解除
     resource  :pull,       only: %i[ new create ]       # 運用データを開発環境にコピー
+    resource  :restoration, only: %i[ new create ]      # バックアップの内容に戻す
     resources :backups,    only: %i[ index create ]
     resources :operations, only: %i[ index show ]       # 操作の履歴と出力
   end
@@ -252,7 +256,7 @@ Fizzy から取り入れないもの：CSS のネスト、`@layer`、部品ご�
 | `commit` | 更新の内容 | `commit__subject`、`commit__badge`、`commit--blocked` |
 | `operation` | 操作の履歴 | `operation__time`、`operation__status`、`operation--failed` |
 | `source` | 追加画面の候補 | `source__path`、`source__reason`、`source--unavailable` |
-| `backup` | バックアップの一覧 | `backup__time`、`backup__kind` |
+| `backup` | バックアップの一覧 | `backup__time`、`backup__kind`、`backup__action` |
 | `log` | ログと出力 | `log--tail`（末尾から見せる） |
 
 ## 5. 操作の実行
@@ -297,7 +301,7 @@ Fizzy から取り入れないもの：CSS のネスト、`@layer`、部品ご�
 - 自作アプリから公開の処理を外す順番：genkan で公開する → `bin/setup-live` の起動コマンドから `--tailscale` を外して実行し直す → 玄関から開けることを確かめる。`bin/dev --tailscale` は開発用に残してよい。
 
 ### 追加と更新、genkan 自身の再起動は、genkan のプロセスから切り離す
-`systemd-run --user` で一時的なユニットとして、標準手順か専用手順のスクリプトを `mise exec` 経由で実行する。出力と終了コードはファイルに書き、画面はそれを読む。`PATH` と `LANG=C.UTF-8` だけを渡す（`LANG` がないと、Ruby のスクリプトが日本語のコミットの件名を読めずに失敗する）。genkan の手順で更新するときだけは、対象のサービスの `Environment` と `EnvironmentFile` も渡し、シードなどがサービスと同じ設定で動くようにする。切り離す理由は次の2つ。
+`systemd-run --user` で一時的なユニットとして、標準手順か専用手順のスクリプトを `mise exec` 経由で実行する。出力と終了コードはファイルに書き、画面はそれを読む。`PATH` と `LANG=C.UTF-8` だけを渡す（`LANG` がないと、Ruby のスクリプトが日本語のコミットの件名を読めずに失敗する）。genkan の手順で更新するときと、バックアップの内容に戻すときだけは、対象のサービスの `Environment` と `EnvironmentFile` も渡し、シードなどがサービスと同じ設定で動くようにする。切り離す理由は次の2つ。
 
 1. **環境変数を引き継がせない。** 専用手順の `bin/setup-live` / `bin/update-live` は、環境変数 `DATABASE_PATH` があればそれを対象の DB とみなす。genkan 自身も `DATABASE_PATH` 付きで動くため、そのまま子プロセスで呼ぶと、shopping の更新が genkan の DB に対して行われてしまう。
 2. **自分自身を更新、再起動できるようにする。** 子プロセスのままだと、genkan のサービスを再起動した時点で、更新の処理や `systemctl` も一緒に止められる。
@@ -334,6 +338,22 @@ Fizzy から取り入れないもの：CSS のネスト、`@layer`、部品ご�
 ### 手動のバックアップ
 - `VACUUM INTO` で、その自作アプリのバックアップ用フォルダの `manual-YYYYMMDD-HHMMSS.sqlite3` に作る。
 - 既存の自動削除（`YYYY-MM-DD` と `production-*`）の対象にならない名前にする。最新10件を残す。
+
+### バックアップの内容に戻す
+手順の種類によらず、`script/restore-live` が行う。
+
+1. 選んだファイルのコピーを DB の隣に作り、壊れていないことを確かめる。
+2. `DATABASE_URL` でアプリをコピーに向け、本当にコピーを使うことを確かめてから `db:prepare` を流す。ここまでサービスは動いたまま。
+3. サービスを止め、今の DB を `before-restore-YYYYMMDD-HHMMSS.sqlite3` に残す（最新10件。戻した内容のファイルは古くても消さない）。
+4. 名前の変更だけでコピーと差し替え、起動して `/up` で確かめる。
+
+- 途中で失敗したり止められたりしたら、3 で残したものに戻して起動し直す。電源が切れたときや強制終了では戻せないが、DB の場所には元の DB か、できあがった DB のどちらかがある。サービスは止まったままのことがある。
+- `-wal` は消さない。まだ DB に入っていない変更があるため、SQLite に取り込ませる。それでも残っていれば、ほかで開いているので差し替えない。
+- 今の DB が壊れていても戻せるように、`VACUUM INTO` で読めなければ `.backup` でそのまま写す。
+- 利用者が止めていたものは、止めたままにする。異常終了していたものは起動する。
+- 片方の DB だけに適用済みのマイグレーションが、運用中のコードになければ戻さない。スキーマをそろえられないため。
+- キャッシュとキューの DB、Active Storage の添付ファイルは変えない。待っているジョブが、戻したあとにないデータを指すことがある。
+- genkan 自身は対象にしない。操作の履歴も戻り、行っている復元の記録まで消えるため。
 
 ### 運用データを開発環境にコピー
 手順の種類によらず、すべての自作アプリで使える。`bin/pull-live` があっても使わない（shopping のものと同じ考え方で、genkan の `script/pull-live` が行う）。
@@ -381,7 +401,7 @@ genkan を開ける端末は、PC 上のコマンドを実行できることに�
 
 ## 8. やらないこと
 
-- 画面からのバックアップの復元、自作アプリの削除（アンインストール）
+- 画面からの genkan 自身の復元、自作アプリの削除（アンインストール）
 - GitHub の URL からの追加
 - Docker や ONCE で動かすアプリの管理
 - 複数の PC の管理、複数人での利用、インターネットへの公開

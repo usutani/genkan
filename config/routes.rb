@@ -11,6 +11,7 @@ Rails.application.routes.draw do
       resource  :position,    only: :update
       resource  :publication, only: %i[ create destroy ]
       resource  :pull,        only: %i[ new create ]
+      resource  :restoration, only: %i[ new create ]
       resources :backups,     only: %i[ index create ]
       resources :operations,  only: %i[ index show ]
     end

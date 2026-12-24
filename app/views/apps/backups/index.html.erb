@@ -4,7 +4,7 @@
   <h1 class="page-header__title"><%= link_to @app.name, @app %>のバックアップ</h1>
   <%= button_to "今すぐバックアップ", app_backups_path(@app), class: "button button--primary", data: { turbo_submits_with: "作成しています…" } %>
 </div>
-<p class="section__note">保存先：<%= home_path(@app.backup_directory) %>。復元は PC で行います。手動のバックアップは最新<%= Backup::MANUAL_TO_KEEP %>件を残します。</p>
+<p class="section__note">保存先：<%= home_path(@app.backup_directory) %>。<% unless @app.restorable? %>復元は PC で行います。<% end %>手動のバックアップは最新<%= Backup::MANUAL_TO_KEEP %>件を残します。</p>
 
 <% if @app.backups.any? %>
   <ul class="backup-list">
@@ -14,6 +14,10 @@
         <span class="backup__kind"><%= backup.kind %></span>
         <span class="backup__name"><%= backup.name %></span>
         <span class="backup__size"><%= number_with_delimiter((backup.size / 1024.0).ceil) %> KB</span>
+        <% if @app.restorable? %>
+          <%= link_to "戻す", new_app_restoration_path(@app, backup: backup.name), class: "backup__action button button--secondary",
+                aria: { label: "#{backup.name} の内容に戻す" } %>
+        <% end %>
       </li>
     <% end %>
   </ul>

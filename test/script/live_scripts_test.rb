@@ -215,7 +215,130 @@ class LiveScriptsTest < ActiveSupport::TestCase
     assert_equal "開発", title_in(development)
   end
 
+  test "バックアップの内容に戻し、今のデータを残す" do
+    prepare_restore
+
+    with_health_check { |port| assert restore(port), @output }
+    assert_equal "過去", title_in(@database)
+    assert_equal "現在", title_in(saved_databases.sole)
+    assert_equal @backup_content, @backup.binread
+    assert_match(/db:prepare.*stop notes.*start notes/m, @calls.read)
+    assert_empty temporary_files
+  end
+
+  test "コピーのマイグレーションに失敗したら、サービスを止めない" do
+    prepare_restore "db:prepare" => "exit 1"
+
+    assert_not restore(1)
+    assert_equal "現在", title_in(@database)
+    assert_no_match(/(stop|start) notes/, @calls.read)
+    assert_empty temporary_files
+  end
+
+  test "アプリがコピーを使わなければ、マイグレーションをしない" do
+    prepare_restore "config/application" => "echo #{@database}"
+
+    assert_not restore(1)
+    assert_equal "現在", title_in(@database)
+    assert_no_match(/db:prepare|stop notes/, @calls.read)
+  end
+
+  test "起動に失敗したら、元のデータに戻して起動し直す" do
+    prepare_restore
+    fake "systemctl", "case \"$*\" in *start*) [ -e started ] || { touch started; exit 1; };; esac"
+
+    assert_not restore(1)
+    assert_equal "現在", title_in(@database)
+    assert_equal 2, @calls.read.scan("--user start notes").size
+    assert_empty temporary_files
+  end
+
+  test "差し替えたあとに止められても、元のデータに戻す" do
+    prepare_restore
+    fake "systemctl", "case \"$*\" in *start*) [ -e started ] || { touch started; sleep 10; };; esac"
+
+    interrupt("--user start notes") { spawn_script "restore-live", *restore_arguments(1) }
+    assert_equal "現在", title_in(@database)
+    assert_empty temporary_files
+  end
+
+  test "ほかで開いている DB は差し替えず、-wal を消さない" do
+    prepare_restore
+    connection = SQLite3::Database.new(@database.to_s)
+    connection.execute "PRAGMA journal_mode = WAL"
+    connection.execute "INSERT INTO notes VALUES ('書いたばかり')"
+
+    assert_not restore(1)
+    assert_match "another process", @output
+    assert work.join("production.sqlite3-wal").exist?
+    assert_equal 2, connection.get_first_value("SELECT count(*) FROM notes")
+    assert_match "--user start notes", @calls.read
+  ensure
+    connection&.close
+  end
+
+  test "利用者が止めていたサービスは、起動しない" do
+    prepare_restore
+    fake "systemctl", "case \"$*\" in *show*) echo inactive;; esac"
+
+    assert restore(1), @output
+    assert_equal "過去", title_in(@database)
+    assert_no_match "--user start", @calls.read
+  end
+
+  test "今の DB が壊れていても戻せる。壊れたバックアップには戻さない" do
+    prepare_restore
+    damage @database
+
+    with_health_check { |port| assert restore(port), @output }
+    assert_equal "過去", title_in(@database)
+    assert_equal 1, saved_databases.size
+
+    damage @backup
+    assert_not restore(1)
+    assert_equal "過去", title_in(@database)
+  end
+
+  test "復元前のデータは10件を残し、戻した内容のファイルは古くても残す" do
+    @backup = work.join("backups/before-restore-20200101-000000.sqlite3")
+    prepare_restore
+    11.times { work.join("backups/before-restore-20210101-0000#{it.to_s.rjust(2, "0")}.sqlite3").write "" }
+
+    with_health_check { |port| assert restore(port), @output }
+    assert_equal 11, saved_databases.size
+    assert @backup.exist?
+  end
+
   private
+    def prepare_restore(bodies = {})
+      @backup ||= work.join("backups/2026-12-01.sqlite3")
+      create_database @backup, "過去"
+      SQLite3::Database.new(@database.to_s) { it.execute "INSERT INTO notes VALUES ('現在')" }
+      @backup_content = @backup.binread
+      fake_mise({ "config/application" => "echo ${DATABASE_URL#sqlite3:}" }.merge(bodies))
+    end
+
+    def restore(port)
+      run_script "restore-live", *restore_arguments(port)
+    end
+
+    def restore_arguments(port)
+      [ @backup, @live, "notes", port, @database, work.join("backups"), @bin.join("mise") ]
+    end
+
+    def saved_databases
+      work.glob("backups/before-restore-*.sqlite3")
+    end
+
+    def temporary_files
+      work.glob("**/*.restore-tmp*")
+    end
+
+    # 表の中身のページを壊す
+    def damage(path)
+      path.open("r+b") { |file| file.seek(4096) && file.write("x" * 4096) }
+    end
+
     def create_database(path, title)
       path.dirname.mkpath
       SQLite3::Database.new(path.to_s) do |database|

@@ -1,0 +1,110 @@
+#!/usr/bin/env ruby
+
+# 運用環境の DB を、バックアップの内容に戻す。サービスと同じ環境変数を渡して実行する。
+#
+#   script/restore-live BACKUP LIVE SERVICE PORT DATABASE BACKUP_DIR MISE
+#
+# 今のコードに合わせたコピーを先に作り、サービスを止めてから、名前の変更だけで差し替える。
+# どこで途切れても、DATABASE には元の DB か、できあがった DB のどちらかがある。
+
+require_relative "live/support"
+require "uri"
+
+SAVED_TO_KEEP = 10
+TEMPORARY = ".restore-tmp"
+
+backup, live, service, port, database, backup_dir, mise = ARGV
+abort "Usage: script/restore-live BACKUP LIVE SERVICE PORT DATABASE BACKUP_DIR MISE" unless mise
+
+# 一時ファイルに書き終えてから名前を付ける。バックアップは immutable で読み、横に -wal や -shm を作らせない
+def copy(from, to, immutable: false)
+  source = immutable ? "file:#{URI::DEFAULT_PARSER.escape(from, /[%?#]/)}?immutable=1" : from
+  temporary = "#{to}#{TEMPORARY}"
+  remove_temporary to
+
+  unless system("sqlite3", source, "VACUUM INTO '#{temporary.gsub("'", "''")}'")
+    # 壊れた DB は VACUUM INTO では読めない。.backup は壊れたところもそのまま写す
+    remove_temporary to
+    Live.run! "sqlite3", source, ".backup #{File.basename(temporary)}", chdir: File.dirname(to)
+  end
+  yield temporary if block_given?
+  File.rename temporary, to
+end
+
+def remove_temporary(path)
+  FileUtils.rm_f [ "#{path}#{TEMPORARY}", "#{path}#{TEMPORARY}-wal", "#{path}#{TEMPORARY}-shm" ]
+end
+
+# -wal には、まだ DB に入っていない変更がある。消さずに SQLite に取り込ませる。残るのは、ほかで開いているとき
+def merge_wal!(database)
+  system "sqlite3", database, "PRAGMA wal_checkpoint(TRUNCATE)", out: File::NULL
+  abort "Error: another process is using #{database}." if File.exist?("#{database}-wal")
+end
+
+def replace(database, from:)
+  mode = File.stat(database).mode & 0o777
+  copy from, database, immutable: true do |temporary|
+    File.chmod mode, temporary
+    yield temporary if block_given?
+    merge_wal! database
+  end
+end
+
+# 利用者が止めていたものは、止めたままにする。異常終了していたものは起動する
+stopped_by_user = Live.capture("systemctl", "--user", "show", "--property=ActiveState", "--value", service) == "inactive"
+stopped = false
+saved = nil
+
+begin
+  Live.step "Preparing a copy of #{backup}"
+  replace database, from: backup do |copy|
+    abort "Error: #{backup} is damaged." unless Live.capture("sqlite3", copy, "PRAGMA quick_check") == "ok"
+
+    # 本体の DB だけを、コピーに向ける
+    env = { "DATABASE_URL" => "sqlite3:#{URI::DEFAULT_PARSER.escape(copy)}" }
+    Live.check_database! mise, copy, live: live, env: env
+
+    Live.step "Migrating the copy"
+    Live.rails_run! mise, "bin/rails", "db:prepare", live: live, env: env
+    merge_wal! copy
+
+    Live.step "Stopping #{service}"
+    stopped = true
+    Live.run! "systemctl", "--user", "stop", service, chdir: live
+
+    Live.step "Saving the current database"
+    merge_wal! database
+    FileUtils.mkdir_p backup_dir
+    path = File.join(backup_dir, "before-restore-#{Time.now.strftime("%Y%m%d-%H%M%S")}.sqlite3")
+    copy database, path
+    saved = path
+    puts saved
+  end
+
+  unless stopped_by_user
+    Live.step "Starting #{service}"
+    Live.run! "systemctl", "--user", "start", service, chdir: live
+    Live.wait_until_healthy! service, port
+  end
+rescue Exception => error # 想定外の例外や、PC の終了などで止められたときも、元に戻す
+  %w[ INT TERM ].each { trap it, "IGNORE" }
+  puts "Error: #{error.message} (#{error.class})" unless error.is_a?(SystemExit)
+
+  if saved
+    Live.step "Putting the previous data back"
+    system "systemctl", "--user", "stop", service
+    replace database, from: saved
+  end
+  if stopped && !stopped_by_user
+    Live.step "Starting #{service} again"
+    system "systemctl", "--user", "start", service
+  end
+  remove_temporary database
+  abort "Error: could not restore. The previous data is still in use."
+end
+
+# 戻した内容のファイルは、古くても残す
+Dir.glob(File.join(backup_dir, "before-restore-*.sqlite3")).sort.reverse.drop(SAVED_TO_KEEP)
+  .each { |path| File.delete(path) unless File.identical?(path, backup) }
+
+puts "Done: #{service} now has the data from #{backup}.#{" It is still stopped." if stopped_by_user}"

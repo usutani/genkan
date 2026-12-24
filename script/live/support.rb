@@ -52,14 +52,14 @@ module Live
     rails_run! mise, "bin/rails", "assets:precompile", live: live
   end
 
-  # アプリが使う DB が、バックアップした DB と同じかを、触れる前に確かめる
-  def check_database!(mise, database, live:)
+  # アプリが使う DB が、これから扱う DB と同じかを、触れる前に確かめる
+  def check_database!(mise, database, live:, env: {})
     step "Checking the database"
-    output, status = Open3.capture2(rails_env(live), mise, "exec", "--", "ruby", "-e", DATABASE_SCRIPT, chdir: live)
+    output, status = Open3.capture2(rails_env(live).merge(env), mise, "exec", "--", "ruby", "-e", DATABASE_SCRIPT, chdir: live)
     abort "Error: could not find out which database the app uses." unless status.success?
 
     used = output.lines(chomp: true).last.to_s
-    abort "Error: the app uses #{used}, but genkan backs up #{database}." unless File.identical?(used, database)
+    abort "Error: the app uses #{used}, not #{database}." unless File.identical?(used, database)
   end
 
   def wait_until_healthy!(service, port)
