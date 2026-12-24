@@ -7,32 +7,122 @@
 #   bin/check-rm --hook      Claude Code の PreToolUse フック。標準入力の JSON を調べ、違反なら実行させない
 
 require "json"
+require "strscan"
 
-# コマンドの区切りまで。git rm などは対象にしない
-RM = /(?<!git )(?<!docker )(?<!podman )(?<![\w$.-])rm[ \t]+(?<arguments>(?:\\\n|[^;&|)<>\n`])*`?)/
-# 変数がすべて ${name:?} の、引用符で囲んだ文字列。bash -c "..." の中の \" も引用符とみなす
-GUARDED = /(?<quote>\\*")(?:[^"\\$`]|\$\{\w+(?:\[[^\]]*\])?:\?[^}"]*\})*\k<quote>/
+Encoding.default_external = Encoding::UTF_8 # LC_ALL=C でも日本語を読む
+
+RM = /(?<![\w$.-])rm[ \t]+/
+# git rm や docker compose rm など、シェルの rm ではないもの。docker exec や docker run の中の rm は調べる
+OPTIONS = /(?:[ \t]+-[^\s;&|()<>]+(?:[ \t]+(?:"[^"]*"|[^\s;&|()<>"-][^\s;&|()<>]*))?)*/
+SUBCOMMAND = /(?<![\w$.-])(?:git#{OPTIONS}(?:[ \t]+remote)?|(?:docker|podman)#{OPTIONS}(?:[ \t]+(?:compose|container|image|network|volume)#{OPTIONS})?)[ \t]+\z/
+
+# 引用符で囲んだ文字列。bash -c "..." の中の \" も引用符とみなす
+QUOTED = /"(?:\\.|[^"\\])*"|(?<escaped>\\+").*?\k<escaped>|'[^']*'/m
+# 変数がすべて ${name:?} のもの
+GUARDED = /\A(?<quote>\\*")(?:[^"\\$`]|\$\{\w+(?:\[[^\]]*\])?:\?[^}"]*\})*\k<quote>\z/
+# 配列は、空の要素があっても止まらない。何もつなげなければ、空の要素は何も消さない
+ARRAY = /\$\{\w+\[[@*]\]/
+ARRAY_ONLY = /\A\\*"\$\{\w+\[[@*]\]:\?[^}"]*\}\\*"\z/
+
+REDIRECTION = /&>>?|<<<|<<-?|>>|>\||[<>]&|<>|[<>](?!\()/
+SUBSTITUTION = /\$(?<parentheses>\((?:[^()]|\g<parentheses>)*\))|`[^`]*`/
+WORD_END = /\\\n|[\s;&|()<>]|\z/
 
 HELP = <<~TEXT
   rm のパスの変数は、1つずつ引用符と :? を付けて書いてください。空なら rm の前に止まります。
     rm -f $dir/*.tmp    →  rm -f -- "${dir:?}/"*.tmp
     rm "$dir/$file"     →  rm -- "${dir:?}/${file:?}"
     rm -r "$(command)"  →  dir=$(command) のあとで rm -r -- "${dir:?}"
+    rm "${dirs[@]:?}/x"  →  for dir in "${dirs[@]}"; do rm -- "${dir:?}/x"; done
   消す前に、その変数が消してよいフォルダを指しているかも確かめてください。
 TEXT
 
 def violations(text)
   text.to_enum(:scan, RM).filter_map do
     match = Regexp.last_match
-    line_start = (text[0...match.begin(0)].rindex("\n") || -1) + 1
-    comment = text[line_start...match.begin(0)].match?(/\A\s*#/)
-    [ text[0...match.begin(0)].count("\n") + 1, match[0].strip ] if !comment && unguarded?(match[:arguments])
+    before = match.pre_match[/[^\n]*\z/]
+    next if before.match?(/\A\s*#/) || before.match?(SUBCOMMAND)
+
+    unguarded, length = scan_arguments(match.post_match, enclosing(before))
+    [ match.pre_match.count("\n") + 1, (match[0] + match.post_match[0, length]).strip ] if unguarded
   end
 end
 
-def unguarded?(arguments)
-  rest = arguments.gsub(GUARDED, "")
-  rest.include?("$") || rest.match?(/(?:\A|[\s"])`\z/)
+# rm が引用符やバッククォートの中にあれば、いちばん内側の記号を返す。行の中だけで判断する。
+# bash -c '...' のように中身も実行されうるので、'...' の中の引用符も数える
+def enclosing(before)
+  stack = []
+  scanner = StringScanner.new(before)
+
+  until scanner.eos?
+    if stack.include?("'") && scanner.skip(/'/)
+      stack = stack.take(stack.index("'"))
+    elsif scanner.skip(/\\[^']/) || (!stack.include?("'") && scanner.skip(/\\'/))
+      next
+    elsif scanner.skip(/\$\(/)
+      stack.push "("
+    else
+      char = scanner.getch
+      if char == stack.last || (char == ")" && stack.last == "(")
+        stack.pop
+      elsif char == '"' || char == "`" || (char == "'" && stack.last != '"')
+        stack.push char
+      end
+    end
+  end
+
+  stack.last unless stack.last == "("
+end
+
+# コマンドの区切りまで読み、空になりうる変数があるかと、読んだ長さを返す。リダイレクト先は消えないので調べない
+def scan_arguments(text, enclosing)
+  scanner = StringScanner.new(text)
+  closing = closing_pattern(enclosing)
+  unguarded = redirecting = false
+  word_start = true
+  depth = 0 # !(a|b) などのパターンの括弧
+
+  until scanner.eos? || (closing && scanner.match?(closing)) || scanner.match?(/\\;(?=\s|\z)/) && word_start
+    if scanner.skip(/(?:\\\n|[ \t])+/)
+      word_start = true
+      redirecting = false
+    elsif scanner.skip(REDIRECTION)
+      scanner.skip(/[ \t]+/)
+      redirecting = true
+    elsif scanner.match?(depth.zero? ? /[;&|)\n]/ : /[;&\n]/)
+      break
+    elsif quoted = scanner.scan(QUOTED)
+      whole_word = word_start && (scanner.match?(WORD_END) || (closing && scanner.match?(closing)))
+      unguarded ||= !redirecting && !guarded?(quoted, whole_word)
+      word_start = false
+    elsif redirecting && scanner.skip(SUBSTITUTION)
+      next
+    else
+      # \$ は、bash -c "..." の中では変数になるので、$ として調べる
+      char = scanner.scan(/\\[^$`]/m) || scanner.getch
+      depth += { "(" => 1, ")" => -1 }.fetch(char, 0)
+      unguarded ||= !redirecting && (char == "$" || char == "`")
+      word_start = false
+    end
+  end
+
+  [ unguarded, scanner.pos.then { text.byteslice(0, it).length } ]
+end
+
+# 行をまたぐ引用符では開閉を取り違えうるので、後ろが単語の終わりのときだけ閉じる記号とみなす
+def closing_pattern(enclosing)
+  case enclosing
+  when "`" then /`(?=["']*(?:\z|[\s;&|)])|[^\x00-\x7F])/
+  when String then /#{enclosing}(?=["'`]*(?:\z|[\s;&|)]))/
+  end
+end
+
+def guarded?(quoted, whole_word)
+  if quoted.match?(ARRAY)
+    whole_word && quoted.match?(ARRAY_ONLY)
+  else
+    !quoted.match?(/[$`]/) || quoted.match?(GUARDED)
+  end
 end
 
 def shell?(path, content = nil)
@@ -44,13 +134,42 @@ def report(label, found)
   found.each { |line, command| warn "#{label}:#{line}: #{command}" }
 end
 
-if ARGV == [ "--hook" ]
-  input = JSON.parse($stdin.read).fetch("tool_input", {})
-  text = input["command"] || input["content"] || input["new_string"]
+# 書き込みで新しくできる違反。前からある違反は、ほかの場所の編集を止めない
+def violations_by_edit(input)
+  path, old, new = input.values_at("file_path", "old_string", "new_string")
+  before = File.file?(path) ? File.read(path).scrub : ""
+  after = before.public_send(input["replace_all"] ? :gsub : :sub, old.to_s) { new }
+  after = new unless before.include?(old.to_s)
+
+  existing = violations(before).map(&:last)
+  violations(after).reject { |_, command| existing.include?(command) }
+end
+
+def violations_by_tool(input)
   path = input["file_path"]
 
-  if text && (path.nil? || shell?(path, input["content"])) && (found = violations(text)).any?
-    report path || "command", found
+  if input["command"]
+    violations(input["command"])
+  elsif input["content"] && shell?(path, input["content"])
+    violations(input["content"])
+  elsif input["new_string"] && shell?(path)
+    violations_by_edit(input)
+  else
+    []
+  end
+end
+
+if ARGV == [ "--hook" ]
+  begin
+    input = JSON.parse($stdin.read).fetch("tool_input", {})
+    found = violations_by_tool(input)
+  rescue => error
+    warn "bin/check-rm が入力を調べられませんでした：#{error.class}: #{error.message}"
+    exit 2
+  end
+
+  if found.any?
+    report input["file_path"] || "command", found
     warn HELP
     exit 2 # フックでは、2 だけが実行を止める
   end

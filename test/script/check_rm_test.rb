@@ -57,6 +57,102 @@ class CheckRmTest < ActiveSupport::TestCase
     assert_equal 0, hook(file_path: "/tmp/a.rb", content: "assert_violation 'rm -r $X/home'")
   end
 
+  test "リダイレクトの後ろも調べる" do
+    assert_violation "rm -rf 2>/dev/null $X/home"
+    assert_violation "rm -rf &>/dev/null $X/home"
+    assert_violation "rm -rf 2>&1 $X/home"
+    assert_violation 'rm -rf "${dir:?}/${name:?}" > "$log" "$x"'
+    assert_violation "rm -rf >$(date +%F).log $X/home"
+
+    assert_allowed 'rm -rf "${dir:?}/x" 2>> "$log dir/a" >&2'
+    assert_allowed 'bash -c "rm -r tmp/cache > $log"; echo "$y"'
+  end
+
+  test "引用符の中の記号を、コマンドの区切りとみなさない" do
+    assert_violation 'rm -rf "a (b)/$x"'
+    assert_violation 'rm -rf "a;b/$x"'
+    assert_violation "rm -rf 'a;b' $x"
+    assert_violation "rm -rf !(a|b)/$x"
+    assert_violation 'rm -rf a\;b/$x'
+    assert_violation 'bash -c "rm -rf \"a;b/$x\""'
+    assert_violation 'bash -c "rm -rf \$x/home"'
+    assert_violation %q(bash -c 'rm -r '"$x/a")
+    assert_violation 'y="$(rm -rf "$x/home")"'
+    assert_violation %(echo "a\nb"; rm -rf "$x/home")
+
+    assert_allowed 'rm -rf "a (b)/${x:?}"; echo "$y"'
+    assert_allowed 'bash -c "rm -rf a"; echo "$y"'
+    assert_allowed "bash -c 'rm -rf a'; echo '$y'"
+    assert_allowed %q(ssh host 'bash -c "rm -r a"'; echo "$y")
+    assert_allowed 'find . -name a -exec rm {} \; -o -name $y'
+  end
+
+  test "パスの途中のコマンド置換を見つけ、閉じる記号は通す" do
+    assert_violation "rm -rf /tmp/`cat x`"
+    assert_violation 'rm -rf "/tmp/`cat x`"'
+    assert_violation "x=`date`; rm -rf /tmp/`cat x`"
+
+    assert_allowed "x=`rm -rf a`; echo $x"
+    assert_allowed "`rm -rf a`と`$x`"
+  end
+
+  test "空の要素があると別のパスになる、配列の連結を見つける" do
+    assert_violation 'rm -r "${d[@]:?}/x"'
+    assert_violation 'rm -r "/home/${d[@]:?}"'
+    assert_violation 'rm -r "${d[@]:?}"/x'
+    assert_violation 'rm -r /home/"${d[@]:?}"'
+
+    assert_allowed 'rm -r -- "${d[@]:?}"; ls'
+    assert_allowed 'bash -c "rm -r -- \"${d[@]:?}\""'
+    assert_allowed 'rm -r "${d[0]:?}/x"'
+  end
+
+  test "シェルの rm ではないサブコマンドは通し、コンテナの中の rm は調べる" do
+    assert_allowed "git -C /x rm $f"
+    assert_allowed 'git -C "$dir" --no-pager rm -r $f'
+    assert_allowed "docker compose rm $svc"
+    assert_allowed "docker compose -f a.yml rm $svc"
+    assert_allowed "docker container rm $svc"
+
+    assert_violation "docker exec app rm -rf $X/home"
+    assert_violation "docker run --rm image rm -rf $X/home"
+    assert_violation "git -C /x; rm -rf $X/home"
+    assert_violation "git ls-files | xargs rm -rf $X/home"
+  end
+
+  test "Edit は、置き換えた後のファイルを調べる" do
+    path = work.join("cleanup.sh").tap { it.write "#!/bin/sh\nrm -r \"${dir:?}/x\"\nrm -r $old/x\n" }.to_s
+
+    assert_equal 2, hook(file_path: path, old_string: "${dir:?}", new_string: "$dir")
+    assert_match "#{path}:2:", @error
+    assert_no_match "$old", @error
+    assert_equal 0, hook(file_path: path, old_string: "/bin/sh", new_string: "/bin/bash")
+    assert_equal 0, hook(file_path: path, old_string: "$old/x", new_string: '"${old:?}/x"')
+  end
+
+  test "Edit の replace_all は、すべて置き換えて調べる" do
+    path = work.join("cleanup.sh").tap { it.write "echo DIR\nrm -r DIR/x\n" }.to_s
+
+    assert_equal 0, hook(file_path: path, old_string: "DIR", new_string: "$dir")
+    assert_equal 2, hook(file_path: path, old_string: "DIR", new_string: "$dir", replace_all: true)
+  end
+
+  test "文字コードの設定によらず止め、調べられない入力も止める" do
+    input = { tool_input: { command: "echo 日本語; rm -rf $X/home" } }.to_json
+    _, error, status = Open3.capture3({ "LC_ALL" => "C" }, check_rm, "--hook", stdin_data: input)
+    assert_equal 2, status.exitstatus
+    assert_match "command:1:", error.dup.force_encoding("UTF-8")
+
+    _, _, status = Open3.capture3(check_rm, "--hook", stdin_data: "{")
+    assert_equal 2, status.exitstatus
+  end
+
+  test "シェルを実行するツールと、ファイルを書くツールをフックの対象にする" do
+    hooks = JSON.parse(Rails.root.join(".claude/settings.json").read).dig("hooks", "PreToolUse")
+    matcher = hooks.find { it["hooks"].any? { |hook| hook["command"].include?("check-rm") } }["matcher"]
+    assert_equal %w[ Bash Edit Monitor Write ], matcher.split("|").sort
+  end
+
   private
     def assert_violation(text)
       assert_equal 2, hook(command: text), "見逃しました：#{text}"
