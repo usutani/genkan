@@ -71,10 +71,20 @@ class Backup
     created_at.before?(STALE_AFTER.ago)
   end
 
+  def schema_versions
+    @schema_versions ||= SchemaVersions.in_file(path)
+  end
+
+  # 動作中の DB をファイルのままコピーしたものは、変更の一部が -wal に残っていることがある
+  def unmerged?
+    File.size?("#{path}-wal").present?
+  end
+
   def kind
     case name
     when /\Amanual-/ then "手動"
     when /\Aproduction-/ then "更新前"
+    when /\Abefore-restore-/ then "復元前"
     when /\A\d{4}-/ then "毎日"
     else "その他"
     end

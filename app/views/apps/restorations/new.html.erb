@@ -1,0 +1,35 @@
+<% content_for :title, "#{@app.name}をバックアップの内容に戻す" %>
+
+<h1 class="page-header__title"><%= link_to @app.name, @app %>をバックアップの内容に戻す</h1>
+
+<% blocker = @app.restore_blocker(@backup) %>
+<dl class="facts">
+  <dt class="facts__term">戻す内容</dt>
+  <dd class="facts__value"><%= local_time(@backup.created_at) %>（<%= @backup.kind %>）<br><%= @backup.name %></dd>
+  <% unless blocker %>
+    <dt class="facts__term">マイグレーション</dt>
+    <dd class="facts__value">
+      <% if (count = @app.migrations_to_apply(@backup).size).positive? %>
+        <%= count %>件を適用し、今のコードに合わせます
+      <% else %>
+        なし
+      <% end %>
+    </dd>
+    <dt class="facts__term">終わったあと</dt>
+    <dd class="facts__value"><%= @app.status == "stopped" ? "停止したままにします。動くかは、起動して確かめてください" : "起動して、応答を確かめます" %></dd>
+  <% end %>
+</dl>
+
+<% if blocker %>
+  <p class="flash flash--alert">戻せません：<%= blocker %></p>
+<% else %>
+  <p><%= local_time(@backup.created_at) %> よりあとの変更は、アプリから見えなくなります。</p>
+  <p class="section__note">今のデータは「復元前」のバックアップに残します。取り消すときは、それを選んで戻します。途中で失敗したら、今のデータのままにします。</p>
+  <p class="section__note">戻すのは本体の DB だけです。添付ファイルと、別の DB にある実行待ちのジョブは変わりません。戻す間は、ターミナルで更新や起動をしないでください。</p>
+<% end %>
+
+<div class="actions">
+  <%= button_to "この内容に戻す", app_restoration_path(@app), params: { backup: @backup.name }, class: "button button--danger",
+        disabled: blocker.present?, data: { turbo_submits_with: "始めています…" } %>
+  <%= link_to "やめる", app_backups_path(@app), class: "button button--secondary" %>
+</div>
