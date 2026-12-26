@@ -38,6 +38,8 @@ cd ~/Work/genkan && mise install && bundle install && bin/setup-live
 GENKAN_SOURCE_DIRS=/home/<ユーザー>/Work:/home/<ユーザー>/Projects
 ```
 
+開発環境と運用環境で使うポートの一覧は、[DESIGN.md の「7. 技術と運用」](DESIGN.md#7-技術と運用)にあります。
+
 ## tailnet への公開
 
 標準手順で追加したアプリは genkan が公開します。`bin/setup-live` を持つアプリは、初めはアプリ自身の公開に任せますが、詳細の「設定」→「genkan で公開する」で genkan に切り替えられます。アプリから公開の処理を外すときは、次の順に進めます。
