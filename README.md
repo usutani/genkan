@@ -92,6 +92,45 @@ systemctl --user start <名前>
 
 アプリの詳細の「運用データを開発環境にコピー」で、今のデータかバックアップを選び、開発 DB を置き換えます。先に開発サーバーを止めてください。元の開発 DB は、同じフォルダの `development-before-pull-*.sqlite3` に5件まで残ります。
 
+## アプリを削除する
+
+「設定」の「一覧から外す」は、genkan の表示から外すだけです。サービスもデータも残り、アプリは動き続けます。サービスや運用環境も消すときは、ターミナルで行います。
+
+1. 必要なら、アプリの詳細の「バックアップ」でバックアップを作る。
+2. サービスを止める。genkan が公開しているものは、公開も解除される。
+
+   ```bash
+   systemctl --user disable --now <名前>
+   ```
+
+3. 「設定」の「一覧から外す」を押す。
+4. サービスの設定を消す。
+
+   ```bash
+   rm ~/.config/systemd/user/<名前>.service
+   ```
+
+   「genkan で公開する」を使っていたアプリでは、その設定も消す。
+
+   ```bash
+   rm ~/.config/systemd/user/<名前>.service.d/genkan.conf && rmdir ~/.config/systemd/user/<名前>.service.d
+   ```
+
+   ```bash
+   systemctl --user daemon-reload
+   ```
+
+5. 運用フォルダも消すなら、開発フォルダで行う。
+
+   ```bash
+   git worktree remove ../<名前>-live
+   ```
+
+> [!WARNING]
+> 標準手順で追加したアプリでは、運用フォルダを消すと、中の `storage/` にある DB と添付ファイルも、確認なしに消えます。添付ファイルはバックアップに含まれないので、必要なら先に `storage/` を別の場所にコピーしてください。
+
+バックアップ、`~/.config/genkan/secrets/<名前>.env`、開発フォルダは残ります。`bin/setup-live` を持つアプリの DB は、サービスの `DATABASE_PATH` の場所に残ります（設定がなければ、運用フォルダの中にあり、一緒に消えます）。
+
 ## 開発
 
 ```bash
