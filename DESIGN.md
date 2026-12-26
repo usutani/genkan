@@ -381,6 +381,7 @@ genkan を開ける端末は、PC 上のコマンドを実行できることに�
 ## 7. 技術と運用
 
 - Rails 8、SQLite、Hotwire、importmap、素の CSS（BEM。4.4 を参照）。
+- Omarchy で使う。固有の機能には依存しない。
 - 公開リポジトリ、MIT ライセンス。実際の tailnet 名、マシン名、秘密情報はコードや文書に書かない。
 - 名前：リポジトリとサービスは `genkan`、画面とホーム画面のアイコンの表示名は「玄関」。
 - フォルダと DB：shopping と同じ規則で `~/Work/genkan-live` と `~/.local/share/genkan/production.sqlite3`。

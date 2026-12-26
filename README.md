@@ -8,10 +8,20 @@
 
 用意、更新、バックアップ、公開は genkan が行うので、アプリに専用のスクリプトは要りません。`bin/setup-live` や `bin/update-live` を持つアプリではそれを使い、消せば genkan の手順に切り替わります。DB の場所は変わりません。genkan が止まっていても、ほかのアプリは動き続けます。詳しくは [DESIGN.md](DESIGN.md) を見てください。
 
-## 必要なもの
+## 動作環境
 
-- Linux（systemd のユーザーサービス）、git、sqlite3、[mise](https://mise.jdx.dev/)（`.ruby-version` を読む設定にする：`mise settings add idiomatic_version_file_enable_tools ruby`）
-- [Tailscale](https://tailscale.com/)（管理コンソールで Serve と HTTPS Certificates を有効にする）
+[Omarchy](https://omarchy.org/)（Arch Linux）で使っています。Omarchy に固有の機能は使っていないので、次のものが揃うほかの Linux でも動くはずですが、確かめていません。systemd に依存するので、macOS と Windows では動きません。
+
+| 必要なもの | 用途 |
+|---|---|
+| systemd（ユーザーサービス） | アプリの起動・停止、更新の実行、ログ |
+| [mise](https://mise.jdx.dev/) | アプリごとの Ruby |
+| [Tailscale](https://tailscale.com/) | スマートフォンなどへの公開 |
+| git | 運用環境の用意と更新 |
+| sqlite3 コマンド | バックアップとデータのコピー |
+
+- mise は、`.ruby-version` を読む設定にする：`mise settings add idiomatic_version_file_enable_tools ruby`
+- Tailscale は、管理コンソールで Serve と HTTPS Certificates を有効にする
 
 > [!IMPORTANT]
 > genkan にログインはありません。開ける端末は、この PC のアプリを操作できます。tailnet の中だけで使い、ほかの人の端末を tailnet に入れるときは、先に ACL でこの PC へのアクセスを制限してください。
