@@ -72,6 +72,61 @@ class AppTest < ActiveSupport::TestCase
     assert_equal 2, app.operations.count
   end
 
+  test "サービスを作ったあとに失敗した追加も、同じポートで用意し直す" do
+    path = create_source
+    finish add_source("メモ").operations.sole, 1
+    git path, "worktree", "add", "-q", "--detach", "../notes-live", "master"
+    @units["notes"] = { "ActiveState" => "failed", "WorkingDirectory" => "#{path}-live", "Environment" => "PORT=7202 GENKAN_PROCEDURE=standard" }
+    @commands.clear
+
+    app = add_source("メモ")
+    assert_not app.added?
+    assert app.standard?
+    assert launched_command.any? { it.end_with?("script/setup-standard") }
+    assert_equal "7202", launched_command[-2]
+  end
+
+  test "bin/setup-live の追加が、サービスを作ったあとに失敗したら、もう一度実行する" do
+    path = create_source(files: { "bin/setup-live" => "" })
+    finish add_source("メモ").operations.sole, 1
+    git path, "worktree", "add", "-q", "--detach", "../notes-live", "master"
+    @units["notes"] = { "ActiveState" => "failed", "WorkingDirectory" => "#{path}-live", "Environment" => "PORT=3301" }
+    @commands.clear
+
+    assert_not add_source("メモ").added?
+    assert_equal %w[ /usr/bin/mise exec -- bin/setup-live ], launched_command.last(4)
+  end
+
+  test "失敗した追加のあとに自分でサービスを作ったものは、触れずに追加する" do
+    path = create_source
+    finish add_source("メモ").operations.sole, 1
+    git path, "worktree", "add", "-q", "--detach", "../notes-live", "master"
+    @units["notes"] = { "ActiveState" => "active", "WorkingDirectory" => "#{path}-live", "Environment" => "PORT=3301" }
+    @commands.clear
+
+    assert add_source("メモ").added?
+    assert_nil launched_command
+  end
+
+  test "続けて追加しても、別のポートを割り当てる" do
+    create_source "books"
+    create_source
+    with_source_directories(work) do
+      ports = %w[ books notes ].map do |service|
+        App.add(Source.all.find { it.service == service }, name: service)
+        launched_command[-2]
+      end
+      assert_equal %w[ 7202 7203 ], ports
+    end
+  end
+
+  test "失敗した追加のポートは、また割り当てられる" do
+    create_source
+    finish add_source("メモ").operations.sole, 1
+
+    assert_equal 7202, Port.next_available
+  end
+
   test "開発フォルダを移したものを追加し直すと、前の記録を引き継ぐ" do
     create_live_source
     @units["notes"] = { "ActiveState" => "active", "WorkingDirectory" => work.join("notes-live").to_s, "Environment" => "PORT=3301" }

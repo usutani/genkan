@@ -22,7 +22,7 @@ module App::Addable
       operations.launch "add", Command.find!("mise"), "exec", "--", "bin/setup-live", chdir: source_path
     else
       operations.launch "add", "script/setup-standard", source_path, source.branch, default_live_path, service,
-        source.port, Command.find!("mise")
+        source.port, Command.find!("mise"), port: source.port
     end
   end
 

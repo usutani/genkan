@@ -157,13 +157,14 @@ shopping と coffee-recipes はこの要件を満たす（実機で確認済み�
 
 ```
 App        (name, service, source_path, procedure, position, hidden, seed_on_upgrade, added_at)
-Operation  (app_id, kind, status, message, started_at, finished_at)
+Operation  (app_id, kind, status, message, port, started_at, finished_at)
 ```
 
 - `App has_many :operations, dependent: :destroy`
 - `App#procedure`：enum `standard` / `custom`
 - `Operation#kind`：enum `add` / `upgrade` / `start` / `stop` / `restart` / `backup` / `restore` / `pull` / `publish` / `unpublish`
 - `Operation#status`：enum `processing` / `completed` / `failed`。`message` に失敗の理由を入れる
+- `Operation#port`：標準手順で追加するときに割り当てたポート。サービスができるまでの間、実行中の操作のものを、ほかの追加に割り当てない
 
 | concern | メソッド |
 |---|---|
@@ -266,9 +267,9 @@ Fizzy から取り入れないもの：CSS のネスト、`@layer`、部品ご�
 運用環境の用意（追加のとき）：
 1. 開発フォルダの隣に `<名前>-live` という worktree を作り（例：`~/Projects/foo` なら `~/Projects/foo-live`）、`config/master.key` をコピーする。
 2. `bundle install`、`assets:precompile`、`db:prepare` を本番モードで行う。DB を新しく作るときは、Rails の動作としてシードも投入される。
-3. 7201〜7299 から未使用のポートを割り当て（停止中のサービスのポートも、ユニットの `PORT` を調べて避ける。待ち受け中のポートと `tailscale serve` で使用中のポートも避ける）、systemd のユーザーサービスを作って起動し、`/up` で確かめる。
+3. 7201〜7299 から未使用のポートを割り当て（停止中のサービスのポートも、ユニットの `PORT` を調べて避ける。待ち受け中のポート、`tailscale serve` で使用中のポート、ほかの追加に割り当てたポートも避ける）、systemd のユーザーサービスを作って起動し、`/up` で確かめる。
 
-途中で失敗したら、直してコミットし、追加画面からやり直す。作りかけの worktree は、直したあとのコミットに合わせて使う。`db:prepare` に失敗したら、そこで作った DB は消す。残すと、やり直しでシードが投入されないため。
+途中で失敗したら、直してコミットし、追加画面からやり直す。作りかけの worktree は、直したあとのコミットに合わせて使う。サービスまでできていても、稼働中とはみなさず、同じポートで用意し直す。`db:prepare` に失敗したら、そこで作った DB は消す。残すと、やり直しでシードが投入されないため。
 
 更新：DB のバックアップ → 既定ブランチへの切り替え → gem・アセット → アプリが使う DB の確認 → マイグレーション → サービスの再起動 → `/up` で確認 → シード。
 
