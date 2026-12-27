@@ -37,9 +37,9 @@ class Source
     @unit = unit
   end
 
-  # すでに運用環境のサービスがある
+  # すでに運用環境のサービスがある。追加の途中で失敗した作りかけのものは、用意し直すので含めない
   def live?
-    unit.present?
+    unit.present? && !unfinished?
   end
 
   def service
@@ -55,7 +55,7 @@ class Source
   end
 
   def procedure
-    if live?
+    if unit
       unit.environment["GENKAN_PROCEDURE"] == "standard" ? "standard" : "custom"
     else
       path.join("bin/setup-live").file? ? "custom" : "standard"
@@ -67,7 +67,7 @@ class Source
   end
 
   def port
-    live? ? unit.port : (@port ||= Port.next_available if standard?)
+    unit ? unit.port : (@port ||= Port.next_available if standard?)
   end
 
   def addable?
@@ -95,6 +95,11 @@ class Source
   private
     def repository
       @repository ||= Repository.new(path)
+    end
+
+    # 用意し直す手順がないもの（自分で作ったサービスなど）は、作りかけとみなさない
+    def unfinished?
+      App.exists?(service: service, source_path: path.to_s, added_at: nil) && (standard? || path.join("bin/setup-live").file?)
     end
 
     def live_problems

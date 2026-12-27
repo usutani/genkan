@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_134618) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_140000) do
   create_table "apps", force: :cascade do |t|
     t.string "name", null: false
     t.string "service", null: false
@@ -35,8 +35,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_134618) do
     t.datetime "finished_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "port"
     t.index ["app_id"], name: "index_operations_on_app_id"
     t.index ["app_id"], name: "index_operations_on_processing_app_id", unique: true, where: "status = 'processing'"
+    t.index ["port"], name: "index_operations_on_processing_port", unique: true, where: "status = 'processing'"
   end
 
   add_foreign_key "operations", "apps"

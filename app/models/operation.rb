@@ -25,14 +25,15 @@ class Operation < ApplicationRecord
       begin_operation(kind).tap { it.perform(&) }
     end
 
-    def launch(kind, *command, chdir: Rails.root, environment_of: nil)
-      begin_operation(kind).tap { it.launch(*command, chdir: chdir, environment_of: environment_of) }
+    # port は、サービスができるまでの間、ほかの追加に割り当てないように取っておくポート
+    def launch(kind, *command, chdir: Rails.root, environment_of: nil, port: nil)
+      begin_operation(kind, port: port).tap { it.launch(*command, chdir: chdir, environment_of: environment_of) }
     end
 
     private
-      def begin_operation(kind)
+      def begin_operation(kind, port: nil)
         processing.each(&:settle)
-        create!(kind: kind, started_at: Time.current)
+        create!(kind: kind, port: port, started_at: Time.current)
       rescue ActiveRecord::RecordNotUnique
         raise InProgress, "ほかの操作を実行中です。終わってからもう一度行ってください"
       end
