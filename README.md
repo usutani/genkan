@@ -28,6 +28,12 @@
 
 ## 導入
 
+自分のユーザーで `tailscale serve` を使えるようにします。PC ごとに一度だけ行います。まだだと公開に失敗し、`bin/setup-live` が途中で止まります。
+
+```bash
+sudo tailscale set --operator=$USER
+```
+
 ```bash
 git clone https://github.com/usutani/genkan.git ~/Work/genkan
 ```
@@ -36,7 +42,7 @@ git clone https://github.com/usutani/genkan.git ~/Work/genkan
 cd ~/Work/genkan && mise install && mise exec -- bundle install && mise exec -- bin/setup-live
 ```
 
-`~/Work/genkan-live` に運用環境ができ、`https://<マシン名>.<tailnet>.ts.net:47101/` で開けます。最後に表示される手順（`tailscale set --operator`、`loginctl enable-linger`）は、まだなら一度だけ行います。
+`~/Work/genkan-live` に運用環境ができ、`https://<マシン名>.<tailnet>.ts.net:47101/` で開けます。ログインしなくても PC の起動時に動かすには、最後に表示される `loginctl enable-linger` を一度だけ行います。
 
 URL は最後に表示されます。あとから確かめるときは、次のコマンドを使います。開けない状態なら、その理由を表示します。
 
@@ -82,6 +88,8 @@ cd ~/Work/genkan && git pull --ff-only && mise exec -- bin/update-live
 
 標準手順で追加したアプリの DB は `<名前>-live/storage/` にあります。**`<名前>-live` フォルダを消すとデータも消えます。** Active Storage の添付ファイルはバックアップに含まれません。
 
+追加したアプリの DB は、genkan が毎日 12:00 にバックアップし、30日分を残します。その時刻に PC か genkan が動いていない日は作られません。
+
 アプリの詳細の「バックアップ」で「戻す」を押すと、運用データをその内容に戻せます。今のデータは「復元前」のバックアップに最新10件まで残り、それを選べば取り消せます。古いバックアップには、今のコードのマイグレーションを適用します。戻すのは本体の DB だけです。
 
 genkan 自身は PC で戻します。画面から戻せないときも同じです。サービスを止め、`-wal` が残っていないことを確かめてから、バックアップを DB の場所にコピーして起動します。
@@ -102,6 +110,12 @@ cp <DB> <DB>.before-restore && cp <バックアップ> <DB>
 
 ```bash
 systemctl --user start <名前>
+```
+
+この手順では、マイグレーションは適用されません。古いバックアップに戻したときは、続けて更新し、DB を今のコードに合わせます。genkan 自身は次のコマンドで、ほかのアプリは画面の「更新」で行います。
+
+```bash
+cd ~/Work/genkan && mise exec -- bin/update-live
 ```
 
 ### 運用データで開発する
