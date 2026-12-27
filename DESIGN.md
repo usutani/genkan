@@ -190,7 +190,8 @@ Operation  (app_id, kind, status, message, started_at, finished_at)
 | `Command` | 外部のコマンドを、シェルを通さずに実行する |
 | `DevelopmentDatabase` | 開発 DB の場所と、使用中かどうかを調べる |
 | `Publication` | 専用手順の自作アプリを genkan が公開する設定（drop-in） |
-| `Tailnet` | tailnet 上のホスト名と、`tailscale serve` で使用中のポートを調べる |
+| `Tailnet` | tailnet 上のホスト名と、接続中かどうか、`tailscale serve` で使用中のポートを調べる |
+| `LiveUrl` | genkan の運用環境の URL を組み立て、開けない理由を調べる（`bin/rails genkan:url`） |
 | `Port` | 7201〜7299 から空いているポートを選ぶ |
 | `Source::DatabaseConfiguration` | 自作アプリの `database.yml` を別のプロセスで読む（genkan の環境変数を見せない） |
 

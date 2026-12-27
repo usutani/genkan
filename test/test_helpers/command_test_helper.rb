@@ -48,7 +48,7 @@ module CommandTestHelper
       in [ "systemctl", "--user", "show", /property/, "--", *ids ]
         ids.map { unit_output(it) }.join("\n\n")
       in [ "tailscale", "status", * ]
-        { Self: { DNSName: "pc.example.ts.net." } }.to_json
+        { BackendState: "Running", Self: { DNSName: "pc.example.ts.net." } }.to_json
       in [ "tailscale", "serve", "status", * ]
         { TCP: { "47201" => { HTTPS: true } } }.to_json
       in [ "journalctl", * ]

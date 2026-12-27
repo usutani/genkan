@@ -38,6 +38,12 @@ cd ~/Work/genkan && mise install && mise exec -- bundle install && mise exec -- 
 
 `~/Work/genkan-live` に運用環境ができ、`https://<マシン名>.<tailnet>.ts.net:47101/` で開けます。最後に表示される手順（`tailscale set --operator`、`loginctl enable-linger`）は、まだなら一度だけ行います。
 
+URL は最後に表示されます。あとから確かめるときは、次のコマンドを使います。開けない状態なら、その理由を表示します。
+
+```bash
+cd ~/Work/genkan && mise exec -- bin/rails genkan:url
+```
+
 そのあと、画面の「管理」→「追加」から、genkan 自身とほかのアプリを追加します。すでに運用環境が動いているアプリは、サービスに触れずにそのまま載ります。
 
 ## 設定

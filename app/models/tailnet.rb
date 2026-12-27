@@ -7,6 +7,11 @@ class Tailnet
       end
     end
 
+    # 切断しても、ホスト名と公開の設定は残る
+    def connected?
+      json("status", "--self", "--json")["BackendState"] == "Running"
+    end
+
     def ports
       json("serve", "status", "--json").fetch("TCP", nil).to_h.keys.map(&:to_i)
     end

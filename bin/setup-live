@@ -164,6 +164,10 @@ end
 
 puts "Done: #{SERVICE} is running on port #{PORT}."
 
+# 運用フォルダのコミットは古いことがあるので、このフォルダのコマンドを使う。表示できなくても、用意は終わっている
+step "URL"
+system "bin/rails", "genkan:url", chdir: APP_ROOT
+
 linger = IO.popen([ "loginctl", "show-user", ENV.fetch("USER"), "-p", "Linger", "--value" ], err: File::NULL, &:read).strip
 puts <<~NOTES
 
