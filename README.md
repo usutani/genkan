@@ -33,7 +33,7 @@ git clone https://github.com/usutani/genkan.git ~/Work/genkan
 ```
 
 ```bash
-cd ~/Work/genkan && mise install && bundle install && bin/setup-live
+cd ~/Work/genkan && mise install && mise exec -- bundle install && mise exec -- bin/setup-live
 ```
 
 `~/Work/genkan-live` に運用環境ができ、`https://<マシン名>.<tailnet>.ts.net:47101/` で開けます。最後に表示される手順（`tailscale set --operator`、`loginctl enable-linger`）は、まだなら一度だけ行います。
@@ -63,7 +63,7 @@ GENKAN_SOURCE_DIRS=/home/<ユーザー>/Work:/home/<ユーザー>/Projects
 画面の「更新」で、GitHub の変更を手元の既定ブランチに入れ（早送りできるときだけ）、運用環境に反映します。genkan 自身も同じです。画面が開けないときは、ターミナルで行います。
 
 ```bash
-cd ~/Work/genkan && git pull --ff-only && bin/update-live
+cd ~/Work/genkan && git pull --ff-only && mise exec -- bin/update-live
 ```
 
 ## データとバックアップ
