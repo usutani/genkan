@@ -101,7 +101,7 @@ class Unit
 
   def healthy?
     port.present? && Net::HTTP.start("127.0.0.1", port, open_timeout: 1, read_timeout: 3) { it.get("/up") }.is_a?(Net::HTTPSuccess)
-  rescue SystemCallError, IOError, Timeout::Error
+  rescue SystemCallError, IOError, Timeout::Error, Net::HTTPBadResponse
     false
   end
 

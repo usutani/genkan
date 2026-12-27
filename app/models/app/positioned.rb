@@ -7,11 +7,12 @@ module App::Positioned
     before_validation :append_to_last, on: :create
   end
 
+  # 管理に並ぶ中での順番。並ばない追加の途中のものは、後ろに回す
   def move_to(index)
     transaction do
-      siblings = App.ordered.where.not(id: id).to_a
+      siblings = App.added.ordered.where.not(id: id).to_a
       siblings.insert index.to_i.clamp(0, siblings.size), self
-      siblings.each.with_index { |app, position| app.update_column :position, position }
+      (siblings | App.ordered).each.with_index { |app, position| app.update_column :position, position }
     end
   end
 

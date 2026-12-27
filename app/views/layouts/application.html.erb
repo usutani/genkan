@@ -7,6 +7,8 @@
     <meta name="application-name" content="玄関">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="color-scheme" content="light dark">
+    <%# リンクに触れただけで、git fetch や systemctl を動かさない %>
+    <meta name="turbo-prefetch" content="false">
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
     <%= turbo_refreshes_with method: :morph, scroll: :preserve %>

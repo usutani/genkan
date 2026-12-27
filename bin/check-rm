@@ -6,6 +6,8 @@
 #   bin/check-rm [FILE...]   ファイルを調べる。指定がなければ、リポジトリのシェルスクリプト、文書、CI の設定
 #   bin/check-rm --hook      Claude Code の PreToolUse フック。標準入力の JSON を調べ、違反なら実行させない
 
+# フックは mise を通さずに動き、genkan のものより古い Ruby が使われることがある。Ruby 3.4 からの it は使わない。
+
 require "json"
 require "strscan"
 
@@ -106,7 +108,7 @@ def scan_arguments(text, enclosing)
     end
   end
 
-  [ unguarded, scanner.pos.then { text.byteslice(0, it).length } ]
+  [ unguarded, text.byteslice(0, scanner.pos).length ]
 end
 
 # 行をまたぐ引用符では開閉を取り違えうるので、後ろが単語の終わりのときだけ閉じる記号とみなす
@@ -177,8 +179,8 @@ if ARGV == [ "--hook" ]
   end
 else
   paths = ARGV.any? ? ARGV : `git ls-files -z --cached --others --exclude-standard`.split("\0")
-    .select { File.file?(it) && (it.end_with?(".md", ".yml", ".yaml") || shell?(it)) }
-  found = paths.to_h { [ it, violations(File.read(it, encoding: "UTF-8").scrub) ] }.reject { |_, list| list.empty? }
+    .select { |path| File.file?(path) && (path.end_with?(".md", ".yml", ".yaml") || shell?(path)) }
+  found = paths.to_h { |path| [ path, violations(File.read(path, encoding: "UTF-8").scrub) ] }.reject { |_, list| list.empty? }
 
   found.each { |path, list| report path, list }
   abort HELP if found.any?

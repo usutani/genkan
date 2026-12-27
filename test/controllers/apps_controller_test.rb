@@ -20,6 +20,12 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-controller=refresh]", 1
   end
 
+  test "リンクに触れただけでは、先に読み込まない" do
+    get apps_path
+
+    assert_select "meta[name=turbo-prefetch][content=false]", 1
+  end
+
   test "詳細" do
     get app_path(apps(:shopping))
 

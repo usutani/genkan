@@ -8,6 +8,7 @@ class Repository
 
   # 認証の入力待ちで止まらないようにする
   FETCH_ENV = { "GIT_TERMINAL_PROMPT" => "0", "GIT_SSH_COMMAND" => "ssh -o BatchMode=yes -o ConnectTimeout=10" }
+  FETCH_TIMEOUT = 60
   COMMITS_LIMIT = 100
 
   attr_reader :path
@@ -64,8 +65,9 @@ class Repository
     git("remote").output.lines(chomp: true).include?("origin")
   end
 
+  # 通信が止まると終わらないことがあるので、時間を区切る
   def fetch
-    git("fetch", "--quiet", "origin", env: FETCH_ENV).success?
+    run("timeout", FETCH_TIMEOUT.to_s, "git", "fetch", "--quiet", "origin", env: FETCH_ENV).success?
   end
 
   private
@@ -80,9 +82,13 @@ class Repository
       end
     end
 
-    def git(*arguments, env: {})
+    def git(*arguments)
+      run "git", *arguments
+    end
+
+    def run(*command, env: {})
       if path.directory?
-        Command.run("git", *arguments, chdir: path, env: env)
+        Command.run(*command, chdir: path, env: env)
       else
         Command::Result.new(output: "", error: "#{path} がありません", success: false)
       end

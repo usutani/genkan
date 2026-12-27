@@ -50,7 +50,16 @@ class App::BackupableTest < ActiveSupport::TestCase
     assert_equal [ "#{Date.current}.sqlite3" ], work.join("shopping/backups").children.map { it.basename.to_s }
   end
 
+  test "毎日のバックアップが一度も作れていなければ分かる" do
+    @app.update! added_at: 1.day.ago
+    assert_not @app.backup_stale?
+
+    @app.update! added_at: 3.days.ago
+    assert @app.backup_stale?
+  end
+
   test "毎日のバックアップが途切れたら分かる" do
+    @app.update! added_at: 1.day.ago
     assert_not @app.backup_stale?
 
     path = work.join("backups/2020-01-01.sqlite3").tap { it.dirname.mkpath }

@@ -31,6 +31,26 @@ class RepositoryTest < ActiveSupport::TestCase
     assert_equal "タブ\tを含む件名", head.subject
   end
 
+  test "GitHub の変更を取り込む" do
+    source = create_live_source
+    sha = commit(work.join("upstream"), "クラウドの変更")
+
+    assert Repository.new(source).fetch
+    assert_equal sha, git(source, "rev-parse", "origin/master")
+  end
+
+  test "通信が止まったら、fetch を打ち切る" do
+    server = TCPServer.new("127.0.0.1", 0)
+    source = create_live_source
+    git source, "remote", "set-url", "origin", "git://127.0.0.1:#{server.addr[1]}/notes"
+
+    stub_const Repository, :FETCH_TIMEOUT, 1 do
+      Timeout.timeout(10) { assert_not Repository.new(source).fetch }
+    end
+  ensure
+    server&.close
+  end
+
   test "フォルダがなくなっていても落ちない" do
     repository = Repository.new("/no/such/directory")
 
