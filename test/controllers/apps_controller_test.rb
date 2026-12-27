@@ -56,6 +56,23 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "production の設定が空のものがあっても、ほかのものは追加できる" do
+    path = create_source
+    create_source "old", files: { "config/database.yml" => "production:\n  # adapter: sqlite3\n" }
+
+    with_source_directories(work) do
+      get new_app_path
+      assert_response :success
+      assert_select ".source", 2
+      assert_select ".source--unavailable", 1
+      assert_select ".source--unavailable .source__reason", text: "追加できません：config/database.yml の production の設定を読めません"
+
+      post apps_path, params: { app: { source: path, name: "メモ" } }
+      app = App.find_by!(service: "notes")
+      assert_redirected_to app_operation_path(app, app.operations.sole)
+    end
+  end
+
   test "稼働中のものを追加すると玄関に戻る" do
     source = create_live_source
     @units["notes"] = { "ActiveState" => "active", "WorkingDirectory" => work.join("notes-live").to_s, "Environment" => "PORT=3301" }
