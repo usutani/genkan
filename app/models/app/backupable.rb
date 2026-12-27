@@ -32,9 +32,12 @@ module App::Backupable
     end
   end
 
-  # 毎日のバックアップがあるはずなのに、途切れているとき
+  # 毎日のバックアップが途切れているか、追加してから一度も作れていないとき
   def backup_stale?
-    daily = backups.find { it.kind == "毎日" }
-    daily.present? && daily.stale?
+    if daily = backups.find { it.kind == "毎日" }
+      daily.stale?
+    else
+      added? && added_at.before?(Backup::STALE_AFTER.ago)
+    end
   end
 end

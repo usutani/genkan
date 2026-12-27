@@ -6,7 +6,7 @@ module CommandTestHelper
     mattr_accessor :handler
 
     def run(*arguments, **options)
-      if arguments.first == "git" || handler.nil?
+      if arguments.include?("git") || handler.nil?
         super
       else
         handler.call(arguments.map(&:to_s))

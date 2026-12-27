@@ -73,4 +73,15 @@ class UnitTest < ActiveSupport::TestCase
     assert_equal %w[ running stopped ], Unit.find_all(%w[ shopping genkan ]).map(&:status)
     assert_equal 1, @commands.size
   end
+
+  test "HTTP でない応答が返っても落ちない" do
+    server = TCPServer.new("127.0.0.1", 0)
+    thread = Thread.new { server.accept.tap { it.write "SSH-2.0-dummy\r\n" }.close }
+    @units["shopping"]["Environment"] = "PORT=#{server.addr[1]}"
+
+    assert_not Unit.new("shopping").healthy?
+  ensure
+    thread&.kill
+    server&.close
+  end
 end

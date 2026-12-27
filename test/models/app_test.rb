@@ -167,6 +167,15 @@ class AppTest < ActiveSupport::TestCase
     assert_equal apps(:shopping, :genkan), App.ordered.to_a
   end
 
+  test "管理に出ない追加の途中のものがあっても、見えている順番で動かす" do
+    App.create!(name: "途中", service: "unfinished", source_path: "/unfinished", procedure: "standard", position: 1)
+    apps(:genkan).update! position: 2
+
+    apps(:shopping).move_to 1
+    assert_equal apps(:genkan, :shopping), App.added.ordered.to_a
+    assert_equal [ 0, 1, 2 ], App.ordered.pluck(:position)
+  end
+
   private
     def add_source(name, from: work)
       with_source_directories(from) { App.add(Source.all.find { it.service == "notes" }, name: name) }
