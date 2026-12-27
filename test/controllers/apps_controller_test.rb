@@ -11,6 +11,20 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
     assert_select ".app-card--alert .status--unresponsive", 1
   end
 
+  test "応答が壊れているアプリがあっても、一覧と詳細を表示する" do
+    HealthCheckTestHelper::BROKEN_HEADERS.each do |headers|
+      with_health_check(http_response("500 Internal Server Error", headers)) do |port|
+        @units["shopping"]["Environment"] = "PORT=#{port}"
+
+        [ apps_path, app_path(apps(:shopping)) ].each do |path|
+          get path
+          assert_response :success
+          assert_select ".status--unresponsive", 1
+        end
+      end
+    end
+  end
+
   test "動き始めたばかりなら、応答しなくても起動中" do
     @units["shopping"]["ActiveEnterTimestampMonotonic"] = (Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - 5_000_000).to_s
     Unit.any_instance.stubs(:healthy?).returns(false)
