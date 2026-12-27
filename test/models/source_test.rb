@@ -40,6 +40,32 @@ class SourceTest < ActiveSupport::TestCase
     end
   end
 
+  test "同じ運用フォルダにサービスがいくつかあれば、PORT のあるものを選ぶ" do
+    create_live_source
+    add_live_units "notes-web" => "PORT=3001", "notes" => "", "notes-jobs" => ""
+
+    source = sources.find(&:live?)
+    assert_equal "notes-web", source.service
+    assert_equal 3001, source.port
+    assert source.addable?, source.problems.inspect
+  end
+
+  test "PORT のあるサービスがいくつかあれば、フォルダと同じ名前のものを選び、なければ名前順で選ぶ" do
+    create_live_source
+    add_live_units "notes-web" => "PORT=3003", "notes" => "PORT=3001", "admin-notes" => "PORT=3002"
+    assert_equal "notes", sources.find(&:live?).service
+
+    @units.delete "notes"
+    assert_equal "admin-notes", sources.find(&:live?).service
+  end
+
+  test "どのサービスにも PORT がなければ、理由を付けて候補に残す" do
+    create_live_source
+    add_live_units "notes" => "", "notes-jobs" => ""
+
+    assert_equal [ "サービスに PORT の設定がありません" ], sources.find(&:live?).problems
+  end
+
   test "genkan が用意したサービスは標準手順と見分ける" do
     create_live_source
     @units["notes"] = { "WorkingDirectory" => work.join("notes-live").to_s, "Environment" => "PORT=7201 GENKAN_PROCEDURE=standard" }
@@ -108,5 +134,9 @@ class SourceTest < ActiveSupport::TestCase
   private
     def sources
       with_source_directories(work) { Source.all }
+    end
+
+    def add_live_units(environments)
+      environments.each { |name, environment| @units[name] = { "WorkingDirectory" => work.join("notes-live").to_s, "Environment" => environment } }
     end
 end
