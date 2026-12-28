@@ -76,6 +76,8 @@ module App::Upgradable
         "手元の #{branch} と GitHub の両方に、相手にないコミットがあります。"
       elsif source.current_branch == branch && source.dirty?
         "開発フォルダに、コミットしていない変更があります。"
+      elsif worktree = source.other_worktree_on(branch)
+        "手元の #{branch} を、別の worktree（#{worktree}）で開いています。"
       end
     end
   end

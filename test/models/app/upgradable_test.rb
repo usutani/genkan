@@ -55,6 +55,17 @@ class App::UpgradableTest < ActiveSupport::TestCase
     assert @app.pullable?
   end
 
+  test "既定ブランチを別の worktree で開いていれば取り込まない" do
+    commit @upstream, "クラウドの変更"
+    @app.fetch
+    git @source, "switch", "-qc", "topic"
+    git @source, "worktree", "add", "-q", "../notes-review", "master"
+
+    assert_match "別の worktree（#{work.join("notes-review")}）で開いています", @app.pull_blocker
+    @app.upgrade
+    assert_not_includes launched_command, "--pull"
+  end
+
   test "両方に別のコミットがあれば取り込まない" do
     commit @upstream, "クラウドの変更"
     commit @source, "手元の変更", { "other.txt" => "x" }

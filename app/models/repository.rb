@@ -31,6 +31,12 @@ class Repository
     git("branch", "--show-current").output.presence
   end
 
+  # そのブランチを開いている、ほかの worktree のフォルダ。開いている間は、git がブランチを進めさせない
+  def other_worktree_on(branch)
+    git("worktree", "list", "--porcelain").output.split("\n\n").map { it.lines(chomp: true) }
+      .find { it.include?("branch refs/heads/#{branch}") }&.first&.delete_prefix("worktree ") unless current_branch == branch
+  end
+
   # コミットに、そのファイルが含まれているか
   def file_in?(commit, path)
     git("cat-file", "-e", "#{commit}:#{path}").success?
