@@ -109,8 +109,11 @@ class Unit
     end
   end
 
+  # 本文は読まない。壊れていると、読むときに例外になるため
   def healthy?
-    port.present? && Net::HTTP.start("127.0.0.1", port, open_timeout: 1, read_timeout: 3) { it.get("/up") }.is_a?(Net::HTTPSuccess)
+    port.present? && Net::HTTP.start("127.0.0.1", port, open_timeout: 1, read_timeout: 3) do |http|
+      http.request_get("/up") { |response| return response.is_a?(Net::HTTPSuccess) }
+    end
   rescue SystemCallError, IOError, Timeout::Error, Net::HTTPBadResponse
     false
   end
