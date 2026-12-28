@@ -66,7 +66,7 @@ module Operation::Detached
     # 途中で止まるのは genkan が再起動したときだけ
     def interrupted?
       if directory.exist?
-        started_at.before?(GRACE_PERIOD.ago) && !Unit.new(unit_name).busy? && !status_path.file?
+        started_at.before?(GRACE_PERIOD.ago) && Unit.new(unit_name).ended? && !status_path.file?
       else
         started_at.before?(BOOTED_AT)
       end
