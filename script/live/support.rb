@@ -52,6 +52,15 @@ module Live
     rails_run! mise, "bin/rails", "assets:precompile", live: live
   end
 
+  # 書き終えてから名前を付ける。途中で失敗しても、書きかけのファイルをバックアップとして残さない
+  def copy_database(from, to, chdir:)
+    temporary = "#{to}.tmp"
+    run! "sqlite3", from, "VACUUM INTO '#{temporary.gsub("'", "''")}'", chdir: chdir
+    File.rename temporary, to
+  ensure
+    FileUtils.rm_f [ temporary, "#{temporary}-journal" ]
+  end
+
   # アプリが使う DB が、これから扱う DB と同じかを、触れる前に確かめる
   def check_database!(mise, database, live:, env: {})
     step "Checking the database"

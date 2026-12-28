@@ -11,10 +11,6 @@ SAVED_TO_KEEP = 5
 source, from, database, mise = ARGV
 abort "Usage: script/pull-live SOURCE FROM DEVELOPMENT_DATABASE MISE" unless mise
 
-def copy_database(from, to, chdir:)
-  Live.run! "sqlite3", from, "VACUUM INTO '#{to.gsub("'", "''")}'", chdir: chdir
-end
-
 development = { "RAILS_ENV" => "development", "BUNDLE_GEMFILE" => File.join(source, "Gemfile") }
 
 # DB を置き換える前に、開発環境の Rails が起動することを確かめる
@@ -24,7 +20,7 @@ Live.run! mise, "exec", "--", "bin/rails", "runner", "true", chdir: source, env:
 Live.step "Saving the current development database"
 if File.exist?(database)
   saved = File.join(File.dirname(database), "development-before-pull-#{Time.now.strftime("%Y%m%d-%H%M%S")}.sqlite3")
-  copy_database database, saved, chdir: source
+  Live.copy_database database, saved, chdir: source
   puts saved
   Dir.glob("development-before-pull-*.sqlite3", base: File.dirname(database)).sort.reverse.drop(SAVED_TO_KEEP)
     .each { |name| File.delete(File.join(File.dirname(database), name)) }
@@ -35,8 +31,7 @@ end
 Live.step "Copying #{from}"
 FileUtils.mkdir_p File.dirname(database)
 temporary = "#{database}.pull-tmp"
-FileUtils.rm_f temporary
-copy_database from, temporary, chdir: source
+Live.copy_database from, temporary, chdir: source
 FileUtils.rm_f [ "#{database}-wal", "#{database}-shm" ]
 File.rename temporary, database
 

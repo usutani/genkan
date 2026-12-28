@@ -64,7 +64,14 @@ step "Backing up the database"
 FileUtils.mkdir_p(BACKUP_DIR)
 backup = File.join(BACKUP_DIR, "production-#{Time.now.strftime("%Y%m%d-%H%M%S")}.sqlite3")
 # .backup の引数はシングルクォートをエスケープできないため、SQL の文字列で渡せる VACUUM INTO を使う
-run! "sqlite3", DATABASE_PATH, "VACUUM INTO '#{backup.gsub("'", "''")}'"
+# 途中で失敗しても、書きかけのファイルをバックアップとして残さないように、書き終えてから名前を付ける
+temporary = "#{backup}.tmp"
+begin
+  run! "sqlite3", DATABASE_PATH, "VACUUM INTO '#{temporary.gsub("'", "''")}'"
+  File.rename temporary, backup
+ensure
+  FileUtils.rm_f [ temporary, "#{temporary}-journal" ]
+end
 puts backup
 Dir.glob(File.join(BACKUP_DIR, "production-*.sqlite3")).sort.reverse.drop(BACKUPS_TO_KEEP).each { |old| File.delete(old) }
 
