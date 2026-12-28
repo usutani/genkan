@@ -8,7 +8,7 @@ class Source
   class << self
     # 追加済みのものは除く
     def all
-      units = Unit.all.index_by { Repository.new(it.live_path).source_path }.except(nil)
+      units = Unit.all.group_by { Repository.new(it.live_path).source_path }.except(nil).to_h { |path, group| [ path, main_unit(path, group) ] }
       added = App.added.pluck(:source_path)
 
       (repositories | units.keys).reject { it.to_s.in?(added) }.map { new(it, unit: units[it]) }.sort_by(&:service)
@@ -24,6 +24,11 @@ class Source
     end
 
     private
+      # 同じ運用フォルダで、ジョブだけのサービスも動いていることがあるので、PORT のあるものを優先する
+      def main_unit(path, units)
+        units.min_by { [ it.port ? 0 : 1, it.name == path.basename.to_s ? 0 : 1, it.name ] }
+      end
+
       # worktree の .git はファイルなので、運用フォルダはここで除かれる
       def repositories
         directories.select(&:directory?).flat_map(&:children).select do |path|
