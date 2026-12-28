@@ -58,6 +58,9 @@ class App::PullableTest < ActiveSupport::TestCase
     @source.join("config/database.yml").write "development:\n  adapter: postgresql\n  database: notes\n"
     assert_match "場所が分かりません", @app.data_pull_blocker
 
+    @source.join("config/database.yml").write "development:\n  # adapter: sqlite3\n"
+    assert_match "場所が分かりません", App.find(@app.id).data_pull_blocker
+
     @source.join("config/database.yml").write "development:\n  adapter: sqlite3\n  database: #{@live_database}\n"
     assert_match "外にあります", App.find(@app.id).data_pull_blocker
   end

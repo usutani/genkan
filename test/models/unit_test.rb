@@ -69,6 +69,17 @@ class UnitTest < ActiveSupport::TestCase
     assert_equal "failed", Unit.new("shopping").status
   end
 
+  test "異常終了して自動の再起動を待っている間は、起動中ではなく失敗とする" do
+    %w[ auto-restart auto-restart-queued ].each do |sub_state|
+      @units["shopping"].merge! "ActiveState" => "activating", "SubState" => sub_state
+
+      assert_equal "failed", Unit.new("shopping").status
+    end
+
+    @units["shopping"].merge! "ActiveState" => "activating", "SubState" => "start"
+    assert_equal "starting", Unit.new("shopping").status
+  end
+
   test "まとめて調べるときは systemctl を1回だけ実行する" do
     assert_equal %w[ running stopped ], Unit.find_all(%w[ shopping genkan ]).map(&:status)
     assert_equal 1, @commands.size
