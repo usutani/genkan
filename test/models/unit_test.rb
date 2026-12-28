@@ -63,12 +63,15 @@ class UnitTest < ActiveSupport::TestCase
       INNER=it's "quoted"
       LINES="one
       two"
+      BLANK="one"\
+
       PORT=7201
+      LAST=one\
     ENV
     file = Unit::EnvironmentFile.new("#{work.join("app.env")} (ignore_errors=no)")
 
     assert_equal({ "DATABASE_PATH" => "/home/me/my data/production.sqlite3", "QUOTES" => "onetwothree", "CONTINUED" => "onetwo",
-      "DOUBLE" => "onetwo", "INNER" => %(it's "quoted"), "LINES" => "one\ntwo", "PORT" => "7201" }, file.read)
+      "DOUBLE" => "onetwo", "INNER" => %(it's "quoted"), "LINES" => "one\ntwo", "BLANK" => "one", "PORT" => "7201", "LAST" => "one" }, file.read)
   end
 
   test "存在しないサービス" do

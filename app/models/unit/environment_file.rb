@@ -26,7 +26,7 @@ class Unit::EnvironmentFile
   private
     def parse(content)
       content.scan(ASSIGNMENT).to_h do |name, quoted, plain|
-        [ name, quoted.scan(QUOTED).map { unquote it }.join + plain.rstrip.gsub(/\\(.)/m) { $1.delete("\n") } ]
+        [ name, quoted.scan(QUOTED).map { unquote it }.join + plain.gsub(/\\(.)|\s+\z/m) { $1.to_s.delete("\r\n") } ]
       end
     end
 
