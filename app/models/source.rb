@@ -12,9 +12,9 @@ class Source
       units = Unit.all.group_by { Repository.new(it.live_path).source_path&.realpath }.except(nil).to_h { |path, group| [ path, main_unit(path, group) ] }
       added, adding = App.all.partition(&:added?).map { |apps| apps.map { Pathname(it.source_path) }.index_by { real_path(it) } }
 
-      # 追加の途中のものは、記録したパスのままにして、やり直すときに同じ記録を使う
+      # 追加の途中のものは、記録したパスのままにして、やり直すときに同じ記録を使う。稼働中のものは、実際の場所で記録する
       (repositories | units.keys).group_by { real_path(it) }.except(*added.keys).map do |folder, paths|
-        new(adding[folder] || paths.first, unit: units[folder])
+        new(adding[folder] || (units[folder] ? folder : paths.first), unit: units[folder])
       end.sort_by(&:service)
     end
 

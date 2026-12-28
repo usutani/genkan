@@ -88,7 +88,7 @@ class SourceTest < ActiveSupport::TestCase
 
     source = linked_sources.find { it.service == "notes" }
     assert_equal %w[ notes upstream ], linked_sources.map(&:service)
-    assert_equal link.join("notes"), source.path
+    assert_equal work.join("notes"), source.path
     assert source.live?
     assert source.addable?, source.problems.inspect
   end
