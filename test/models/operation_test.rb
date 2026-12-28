@@ -49,6 +49,15 @@ class OperationTest < ActiveSupport::TestCase
     assert operation.finished_at
   end
 
+  test "終わった操作は、結果を確定する前でも、実行中とみなさない" do
+    operation = launch
+    assert @app.busy?
+
+    status_file(operation).write("0")
+    assert_not @app.busy?
+    assert operation.reload.completed?
+  end
+
   test "0 以外の終了コードは失敗" do
     operation = launch
     status_file(operation).write("1")
