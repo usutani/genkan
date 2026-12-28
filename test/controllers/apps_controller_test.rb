@@ -102,6 +102,21 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
     assert App.find_by!(service: "notes").added?
   end
 
+  test "ジョブだけのサービスが同じ運用フォルダにあっても、稼働中のものを追加できる" do
+    source = create_live_source
+    @units["notes"] = { "ActiveState" => "active", "WorkingDirectory" => work.join("notes-live").to_s, "Environment" => "PORT=3301" }
+    @units["notes_jobs"] = { "ActiveState" => "active", "WorkingDirectory" => work.join("notes-live").to_s }
+
+    with_source_directories(work) do
+      get new_app_path(source: source)
+      assert_select ".facts__value", text: "3301"
+
+      post apps_path, params: { app: { source: source, name: "メモ" } }
+    end
+
+    assert App.find_by!(service: "notes").added?
+  end
+
   test "まだ動いていないものを追加すると進み具合を表示する" do
     source = create_source
     with_source_directories(work) { post apps_path, params: { app: { source: source, name: "メモ" } } }
