@@ -58,7 +58,8 @@ saved = nil
 begin
   Live.step "Preparing a copy of #{backup}"
   replace database, from: backup do |copy|
-    abort "Error: #{backup} is damaged." unless Live.capture("sqlite3", copy, "PRAGMA quick_check") == "ok"
+    # 結果を読むので、表示を変える利用者の設定（~/.sqliterc）は使わない
+    abort "Error: #{backup} is damaged." unless Live.capture("sqlite3", "-init", File::NULL, copy, "PRAGMA quick_check") == "ok"
 
     # 本体の DB だけを、コピーに向ける
     env = { "DATABASE_URL" => "sqlite3:#{URI::DEFAULT_PARSER.escape(copy)}" }
