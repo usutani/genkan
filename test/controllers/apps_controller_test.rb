@@ -33,6 +33,25 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{app_run_path(apps(:shopping))}'] button", text: "停止"
   end
 
+  test "異常終了と再起動をくり返すものを目立たせ、止められるようにする" do
+    @units["shopping"].merge! "ActiveState" => "activating", "SubState" => "auto-restart"
+    get apps_path
+    assert_select ".app-card--alert .status--failed", 1
+
+    get app_path(apps(:shopping))
+    assert_select "[data-controller=refresh] .status--failed", 1
+    assert_select "button", text: "停止"
+    assert_select "button", text: "起動", count: 0
+  end
+
+  test "失敗して止まったものには起動を出す" do
+    @units["shopping"].merge! "ActiveState" => "failed", "SubState" => "failed"
+    get app_path(apps(:shopping))
+
+    assert_select "button", text: "起動"
+    assert_select "button", text: "停止", count: 0
+  end
+
   test "genkan 自身には停止を出さない" do
     @units["genkan"] = { "ActiveState" => "active", "Environment" => "PORT=7101" }
     get app_path(apps(:genkan))
@@ -53,6 +72,23 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
       get new_app_path(source: path)
       assert_select "input[name='app[name]'][value='notes']"
       assert_select ".facts__value", text: "7202"
+    end
+  end
+
+  test "production の設定が空のものがあっても、ほかのものは追加できる" do
+    path = create_source
+    create_source "old", files: { "config/database.yml" => "production:\n  # adapter: sqlite3\n" }
+
+    with_source_directories(work) do
+      get new_app_path
+      assert_response :success
+      assert_select ".source", 2
+      assert_select ".source--unavailable", 1
+      assert_select ".source--unavailable .source__reason", text: "追加できません：config/database.yml の production の設定を読めません"
+
+      post apps_path, params: { app: { source: path, name: "メモ" } }
+      app = App.find_by!(service: "notes")
+      assert_redirected_to app_operation_path(app, app.operations.sole)
     end
   end
 
@@ -116,6 +152,7 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
     patch app_path(apps(:shopping)), params: { app: { name: "" } }
     assert_response :unprocessable_entity
     assert_select ".flash--alert", text: "表示名を入力してください"
+    assert_select "title", text: "買い物の設定 - 玄関"
   end
 
   test "bin/update-live の説明は、それを使うことがあるものにだけ出す" do
