@@ -59,6 +59,28 @@ class UnitTest < ActiveSupport::TestCase
       "TRAILING" => "value # kept", "EMPTY" => "", "INDENTED" => "spaced" }, file.read)
   end
 
+  test "EnvironmentFile の値を、systemd と同じくつなげて読む" do
+    work.join("app.env").write <<~'ENV'
+      DATABASE_PATH="/home/me/my data"/production.sqlite3
+      QUOTES='one'"two" three
+      CONTINUED=one\
+      two
+      DOUBLE="one\
+      two"
+      INNER=it's "quoted"
+      LINES="one
+      two"
+      BLANK="one"\
+
+      PORT=7201
+      LAST=one\
+    ENV
+    file = Unit::EnvironmentFile.new("#{work.join("app.env")} (ignore_errors=no)")
+
+    assert_equal({ "DATABASE_PATH" => "/home/me/my data/production.sqlite3", "QUOTES" => "onetwothree", "CONTINUED" => "onetwo",
+      "DOUBLE" => "onetwo", "INNER" => %(it's "quoted"), "LINES" => "one\ntwo", "BLANK" => "one", "PORT" => "7201", "LAST" => "one" }, file.read)
+  end
+
   test "存在しないサービス" do
     unit = Unit.new("missing")
 
