@@ -95,4 +95,15 @@ class UnitTest < ActiveSupport::TestCase
     thread&.kill
     server&.close
   end
+
+  test "応答の本文やヘッダーが壊れていても、成功を返したかどうかで決まる" do
+    HealthCheckTestHelper::BROKEN_HEADERS.each do |headers|
+      { "200 OK" => true, "500 Internal Server Error" => false }.each do |status, healthy|
+        with_health_check(http_response(status, headers)) do |port|
+          @units["shopping"]["Environment"] = "PORT=#{port}"
+          assert_equal healthy, Unit.new("shopping").healthy?, "#{status} #{headers}"
+        end
+      end
+    end
+  end
 end

@@ -145,6 +145,21 @@ class LiveScriptsTest < ActiveSupport::TestCase
     assert_equal 0o600, work.join(".config/genkan/secrets/notes.env").stat.mode & 0o777
   end
 
+  test "追加は、/up の本文やヘッダーが壊れていても、成功を返せば終わる" do
+    HealthCheckTestHelper::BROKEN_HEADERS.each do |headers|
+      with_health_check(http_response("200 OK", headers)) { |port| assert setup_standard(port), @output }
+    end
+  end
+
+  test "公開用のホスト名を拒否されたら、応答が壊れていても警告して続ける" do
+    fake "tailscale", %(echo '{"Self":{"DNSName":"pc.example.ts.net."}}')
+
+    HealthCheckTestHelper::BROKEN_HEADERS.each do |headers|
+      with_health_check(root: http_response("403 Forbidden", headers)) { |port| assert setup_standard(port), @output }
+      assert_match "Warning: the app rejected the host pc.example.ts.net.", @output
+    end
+  end
+
   test "追加がシードで失敗したら、作りかけの DB を消し、やり直しでシードを投入できるようにする" do
     fake_mise "db:prepare" => "mkdir -p storage; touch storage/production.sqlite3 storage/production.sqlite3-wal; exit 1"
 
@@ -405,22 +420,5 @@ class LiveScriptsTest < ActiveSupport::TestCase
       Timeout.timeout(10) { sleep 0.05 until @calls.read.include?(call) }
       Process.kill "TERM", -pid
       Process.wait pid
-    end
-
-    # /up に 200 を返すだけのサーバー
-    def with_health_check
-      server = TCPServer.new("127.0.0.1", 0)
-      thread = Thread.new do
-        loop do
-          client = server.accept
-          client.readpartial(4096)
-          client.write "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-          client.close
-        end
-      end
-      yield server.addr[1]
-    ensure
-      thread&.kill
-      server&.close
     end
 end
