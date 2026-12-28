@@ -55,6 +55,7 @@ module Live
   # 書き終えてから名前を付ける。途中で失敗しても、書きかけのファイルをバックアップとして残さない
   def copy_database(from, to, chdir:)
     temporary = "#{to}.tmp"
+    FileUtils.rm_f [ temporary, "#{temporary}-journal" ] # 強制終了で残っていると、VACUUM INTO が失敗する
     run! "sqlite3", from, "VACUUM INTO '#{temporary.gsub("'", "''")}'", chdir: chdir
     File.rename temporary, to
   ensure

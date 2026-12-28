@@ -246,6 +246,7 @@ class LiveScriptsTest < ActiveSupport::TestCase
   test "運用データで開発 DB を置き換え、作業中のファイルは変えない" do
     live = create_database(work.join("production.sqlite3"), "運用")
     development = create_database(@source.join("storage/development.sqlite3"), "開発")
+    create_database Pathname("#{development}.pull-tmp.tmp"), "前に強制終了したときの残り"
     @source.join("db").mkpath
     @source.join("db/schema.rb").write "元の内容"
     fake "mise", "if [ \"$4\" = db:migrate ]; then echo 書き換え | tee db/schema.rb > db/queue_schema.rb; fi"
