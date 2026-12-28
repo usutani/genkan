@@ -74,7 +74,7 @@ module Live
   end
 
   def healthy?(port)
-    Net::HTTP.get_response(URI("http://127.0.0.1:#{port}/up")).is_a?(Net::HTTPSuccess)
+    response_to(Net::HTTP::Get.new("/up"), port).is_a?(Net::HTTPSuccess)
   rescue SystemCallError, IOError, Timeout::Error, Net::HTTPBadResponse
     false
   end
@@ -85,11 +85,18 @@ module Live
     return if dns_name.empty?
 
     request = Net::HTTP::Get.new("/", "Host" => "#{dns_name}:4#{port}", "X-Forwarded-Proto" => "https")
-    if Net::HTTP.start("127.0.0.1", port) { |http| http.request(request) }.is_a?(Net::HTTPForbidden)
+    if response_to(request, port).is_a?(Net::HTTPForbidden)
       puts "Warning: the app rejected the host #{dns_name}. Allow *.ts.net in config.hosts."
     end
   rescue JSON::ParserError, SystemCallError, IOError, Timeout::Error, Net::HTTPBadResponse
     nil
+  end
+
+  # 本文は読まずに返す。壊れていると、読むときに例外になるため
+  def response_to(request, port)
+    Net::HTTP.start("127.0.0.1", port) do |http|
+      http.request(request) { |response| return response }
+    end
   end
 
   def secrets_path(service)
