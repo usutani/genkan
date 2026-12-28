@@ -22,6 +22,13 @@ class UnitTest < ActiveSupport::TestCase
     assert_equal({ "TITLE" => "My Notes", "PORT" => "7201" }, Unit.new("notes").environment)
   end
 
+  test "改行やタブ、記号を含む環境変数も、元の値で読む" do
+    @units["notes"] = { "Environment" => %q("KEY=1行目\n2行目" "TAB=a\tb" "BACKSLASH=a\\\\nb" "QUOTE=say \"hi\"" "DOLLAR=\$5" "SINGLE=it's" EMPTY= PORT=7201) }
+
+    assert_equal({ "KEY" => "1行目\n2行目", "TAB" => "a\tb", "BACKSLASH" => "a\\nb", "QUOTE" => %(say "hi"), "DOLLAR" => "$5",
+      "SINGLE" => "it's", "EMPTY" => "", "PORT" => "7201" }, Unit.new("notes").environment)
+  end
+
   test "EnvironmentFile の値を、Environment の値より優先する" do
     work.join("app.env").write "DATABASE_PATH=/data/production.sqlite3\nSECRET=秘密\n"
     @units["notes"] = { "WorkingDirectory" => "/home/me/Work/notes-live", "Environment" => %(PORT=7201 DATABASE_PATH=/old.sqlite3 "TITLE=My Notes"),

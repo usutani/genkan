@@ -3,6 +3,9 @@ class Unit
   PROPERTIES = %w[ Id LoadState ActiveState SubState WorkingDirectory Environment EnvironmentFiles ActiveEnterTimestampMonotonic ]
   LOG_LINES = 200
   BOOT_PERIOD = 30.seconds
+  # systemctl show は、空白や記号を含むものを "…" で囲み、改行などを \n のように書く
+  ENVIRONMENT_VARIABLE = /"((?:\\.|[^"\\])*)"|(\S+)/
+  ESCAPES = { "n" => "\n", "t" => "\t" }
 
   attr_reader :name
 
@@ -142,7 +145,9 @@ class Unit
     end
 
     def inline_environment
-      Shellwords.split(properties["Environment"].to_s).filter_map { it.split("=", 2) if it.include?("=") }.to_h
+      properties["Environment"].to_s.scan(ENVIRONMENT_VARIABLE).map do |quoted, plain|
+        plain || quoted.gsub(/\\(.)/) { ESCAPES.fetch($1, $1) }
+      end.filter_map { it.split("=", 2) if it.include?("=") }.to_h
     end
 
     def environment_files
