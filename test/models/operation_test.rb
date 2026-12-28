@@ -71,6 +71,16 @@ class OperationTest < ActiveSupport::TestCase
     end
   end
 
+  test "systemctl に問い合わせられなければ、止まったとみなさない" do
+    operation = launch
+
+    travel 1.minute do
+      self.stubs(:unit_output).returns("")
+      operation.settle
+      assert operation.processing?
+    end
+  end
+
   test "genkan の中で行う操作は、長くかかっても止まったとみなさない" do
     operation = @app.operations.perform("backup") do
       travel(1.minute) { assert_raises(Operation::InProgress) { @app.restart } }
