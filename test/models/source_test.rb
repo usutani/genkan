@@ -42,7 +42,7 @@ class SourceTest < ActiveSupport::TestCase
 
   test "同じ運用フォルダにサービスがいくつかあれば、PORT のあるものを選ぶ" do
     create_live_source
-    add_live_units "notes-web" => "PORT=3001", "notes" => "", "notes-jobs" => ""
+    add_live_units "notes-web" => "PORT=3001", "notes" => "", "notes_jobs" => ""
 
     source = sources.find(&:live?)
     assert_equal "notes-web", source.service
@@ -61,7 +61,7 @@ class SourceTest < ActiveSupport::TestCase
 
   test "どのサービスにも PORT がなければ、理由を付けて候補に残す" do
     create_live_source
-    add_live_units "notes" => "", "notes-jobs" => ""
+    add_live_units "notes" => "", "notes_jobs" => ""
 
     assert_equal [ "サービスに PORT の設定がありません" ], sources.find(&:live?).problems
   end

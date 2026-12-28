@@ -69,7 +69,7 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
   test "ジョブだけのサービスが同じ運用フォルダにあっても、稼働中のものを追加できる" do
     source = create_live_source
     @units["notes"] = { "ActiveState" => "active", "WorkingDirectory" => work.join("notes-live").to_s, "Environment" => "PORT=3301" }
-    @units["notes-jobs"] = { "ActiveState" => "active", "WorkingDirectory" => work.join("notes-live").to_s }
+    @units["notes_jobs"] = { "ActiveState" => "active", "WorkingDirectory" => work.join("notes-live").to_s }
 
     with_source_directories(work) do
       get new_app_path(source: source)
