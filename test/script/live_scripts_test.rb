@@ -264,6 +264,15 @@ class LiveScriptsTest < ActiveSupport::TestCase
     assert_empty temporary_files
   end
 
+  test "sqlite3 の設定ファイルで表示を変えていても、バックアップの内容に戻す" do
+    prepare_restore
+    work.join("sqlite3").mkpath
+    work.join("sqlite3/sqliterc").write ".headers on\n.mode box\n"
+
+    with_health_check { |port| assert restore(port), @output }
+    assert_equal "過去", title_in(@database)
+  end
+
   test "コピーのマイグレーションに失敗したら、サービスを止めない" do
     prepare_restore "db:prepare" => "exit 1"
 
@@ -432,7 +441,7 @@ class LiveScriptsTest < ActiveSupport::TestCase
     end
 
     def script_env
-      { "HOME" => work.to_s, "PATH" => "#{@bin}:#{ENV["PATH"]}" }
+      { "HOME" => work.to_s, "XDG_CONFIG_HOME" => work.to_s, "PATH" => "#{@bin}:#{ENV["PATH"]}" }
     end
 
     def run_script(name, *arguments)
