@@ -12,6 +12,7 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "応答が壊れているアプリがあっても、一覧と詳細を表示する" do
+    @units["shopping"]["ActiveEnterTimestampMonotonic"] = (Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - 60_000_000).to_s
     HealthCheckTestHelper::BROKEN_HEADERS.each do |headers|
       with_health_check(http_response("500 Internal Server Error", headers)) do |port|
         @units["shopping"]["Environment"] = "PORT=#{port}"
