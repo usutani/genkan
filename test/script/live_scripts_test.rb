@@ -114,6 +114,14 @@ class LiveScriptsTest < ActiveSupport::TestCase
     assert_not work.join("backups").exist?
   end
 
+  test "バックアップの途中で失敗したら、書きかけをバックアップとして残さない" do
+    fill_disk_while_copying
+
+    assert_not update(1)
+    assert_empty work.join("backups").children
+    assert_no_match "bundle install", @calls.read
+  end
+
   test "アプリが別の DB を使っていれば、触れずに元のコミットに戻す" do
     before = git(@live, "rev-parse", "HEAD")
     commit @source, "DB の場所を変える"
@@ -228,9 +236,17 @@ class LiveScriptsTest < ActiveSupport::TestCase
     assert_match(/assets:precompile.*db:migrate.*restart genkan/m, @calls.read)
   end
 
+  test "genkan 自身の更新も、バックアップの途中で失敗したら、書きかけを残さない" do
+    fill_disk_while_copying
+
+    assert_not update_live(1)
+    assert_empty work.join("backups").children
+  end
+
   test "運用データで開発 DB を置き換え、作業中のファイルは変えない" do
     live = create_database(work.join("production.sqlite3"), "運用")
     development = create_database(@source.join("storage/development.sqlite3"), "開発")
+    create_database Pathname("#{development}.pull-tmp.tmp"), "前に強制終了したときの残り"
     @source.join("db").mkpath
     @source.join("db/schema.rb").write "元の内容"
     fake "mise", "if [ \"$4\" = db:migrate ]; then echo 書き換え | tee db/schema.rb > db/queue_schema.rb; fi"
@@ -242,6 +258,17 @@ class LiveScriptsTest < ActiveSupport::TestCase
     assert_equal "元の内容", @source.join("db/schema.rb").read
     assert_not @source.join("db/queue_schema.rb").exist?
     assert_match "db:migrate", @calls.read
+  end
+
+  test "開発 DB を残す途中で失敗したら、書きかけを残さず、DB を置き換えない" do
+    live = create_database(work.join("production.sqlite3"), "運用")
+    development = create_database(@source.join("storage/development.sqlite3"), "開発")
+    fake "mise"
+    fill_disk_while_copying
+
+    assert_not run_script("pull-live", @source, live, development, @bin.join("mise"))
+    assert_equal "開発", title_in(development)
+    assert_equal [ development ], development.dirname.children
   end
 
   test "開発環境の Rails が起動しなければ、DB を置き換えない" do
@@ -384,6 +411,11 @@ class LiveScriptsTest < ActiveSupport::TestCase
     # 表の中身のページを壊す
     def damage(path)
       path.open("r+b") { |file| file.seek(4096) && file.write("x" * 4096) }
+    end
+
+    # ディスクがいっぱいになったときと同じく、書きかけを残して失敗する sqlite3
+    def fill_disk_while_copying
+      fake "sqlite3", %q(path=${2#*\\'}; path=${path%\\'*}; echo partial > "$path"; echo partial > "$path-journal"; exit 13)
     end
 
     def create_database(path, title)

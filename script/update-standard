@@ -21,7 +21,7 @@ abort "Error: the database #{database} is missing or empty." unless File.size?(d
 Live.step "Backing up the database"
 FileUtils.mkdir_p backup_dir
 backup = File.join(backup_dir, "production-#{Time.now.strftime("%Y%m%d-%H%M%S")}.sqlite3")
-Live.run! "sqlite3", database, "VACUUM INTO '#{backup.gsub("'", "''")}'", chdir: live
+Live.copy_database database, backup, chdir: live
 puts backup
 Dir.glob(File.join(backup_dir, "production-*.sqlite3")).sort.reverse.drop(BACKUPS_TO_KEEP).each { |path| File.delete(path) }
 
