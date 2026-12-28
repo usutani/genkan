@@ -7,11 +7,15 @@ class Source
 
   class << self
     # 追加済みのものは除く
+    # シンボリックリンクを通すと同じフォルダが違うパスになるので、実際の場所で見分ける
     def all
-      units = Unit.all.group_by { Repository.new(it.live_path).source_path }.except(nil).to_h { |path, group| [ path, main_unit(path, group) ] }
-      added = App.added.pluck(:source_path)
+      units = Unit.all.group_by { Repository.new(it.live_path).source_path&.realpath }.except(nil).to_h { |path, group| [ path, main_unit(path, group) ] }
+      added, adding = App.all.partition(&:added?).map { |apps| apps.map { Pathname(it.source_path) }.index_by { real_path(it) } }
 
-      (repositories | units.keys).reject { it.to_s.in?(added) }.map { new(it, unit: units[it]) }.sort_by(&:service)
+      # 追加の途中のものは、記録したパスのままにして、やり直すときに同じ記録を使う。稼働中のものは、実際の場所で記録する
+      (repositories | units.keys).group_by { real_path(it) }.except(*added.keys).map do |folder, paths|
+        new(adding[folder] || (units[folder] ? folder : paths.first), unit: units[folder])
+      end.sort_by(&:service)
     end
 
     # 一覧にあるものだけを対象にし、画面から任意のフォルダを指定できないようにする
@@ -30,10 +34,18 @@ class Source
       end
 
       # worktree の .git はファイルなので、運用フォルダはここで除かれる
+      # フォルダとそのリンクが両方あれば、フォルダを先にする
       def repositories
         directories.select(&:directory?).flat_map(&:children).select do |path|
           path.join(".git").directory? && path.join("bin/rails").file? && path.join("Gemfile.lock").file?
-        end
+        end.sort_by { [ it.symlink? ? 1 : 0, it.to_s ] }
+      end
+
+      # 追加したあとになくなったフォルダは、記録したパスのまま比べる
+      def real_path(path)
+        path.realpath
+      rescue SystemCallError
+        path
       end
   end
 

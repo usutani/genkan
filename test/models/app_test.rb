@@ -143,6 +143,18 @@ class AppTest < ActiveSupport::TestCase
     assert_equal 2, app.operations.count
   end
 
+  test "探す場所をシンボリックリンクに変えても、途中で失敗した追加を同じ記録でやり直す" do
+    path = create_source
+    work.join("links").mkpath
+    work.join("links/notes").make_symlink path
+    app = add_source("メモ")
+    finish app.operations.sole, 1
+
+    assert_equal app, add_source("メモ", from: work.join("links"))
+    assert_equal path.to_s, app.reload.source_path
+    assert_equal 2, app.operations.count
+  end
+
   test "mise がなければ、理由を示して始めない" do
     create_source
     Command.stubs(:find).with("mise").returns(nil)
