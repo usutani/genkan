@@ -51,6 +51,17 @@ class RepositoryTest < ActiveSupport::TestCase
     server&.close
   end
 
+  test "リポジトリに設定した ssh のコマンドで、入力待ちをせずに fetch する" do
+    source = create_live_source
+    work.join("ssh").write "#!/bin/sh\necho \"$*\" >> #{work.join("ssh.log")}\nexit 1\n"
+    work.join("ssh").chmod 0o755
+    git source, "remote", "set-url", "origin", "git@github.example:me/notes.git"
+    git source, "config", "core.sshCommand", "#{work.join("ssh")} -i key"
+
+    assert_not Repository.new(source).fetch
+    assert_match(/^-i key -o BatchMode=yes .*git-upload-pack/, work.join("ssh.log").read)
+  end
+
   test "フォルダがなくなっていても落ちない" do
     repository = Repository.new("/no/such/directory")
 
