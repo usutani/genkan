@@ -1,6 +1,6 @@
 # systemd のユーザーサービス。状態と設定を読み、起動・停止する。
 class Unit
-  PROPERTIES = %w[ Id LoadState ActiveState WorkingDirectory Environment EnvironmentFiles ActiveEnterTimestampMonotonic ]
+  PROPERTIES = %w[ Id LoadState ActiveState SubState WorkingDirectory Environment EnvironmentFiles ActiveEnterTimestampMonotonic ]
   LOG_LINES = 200
   BOOT_PERIOD = 30.seconds
 
@@ -52,7 +52,7 @@ class Unit
   def status
     case properties["ActiveState"]
     when "active", "reloading" then "running"
-    when "activating" then "starting"
+    when "activating" then awaiting_restart? ? "failed" : "starting"
     when "failed" then "failed"
     else "stopped"
     end
@@ -60,6 +60,11 @@ class Unit
 
   def running?
     status == "running"
+  end
+
+  # 異常終了して、systemd による自動の再起動を待っているか。起動するたびに落ちるものは、これをくり返す
+  def awaiting_restart?
+    properties["SubState"].in? %w[ auto-restart auto-restart-queued ]
   end
 
   # 動き始めたばかりで、まだ応答しなくてもおかしくないか
