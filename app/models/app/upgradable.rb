@@ -25,7 +25,7 @@ module App::Upgradable
 
   # 更新できない理由
   def upgrade_blocker
-    if branch.nil?
+    if branch.nil? || !source.commit?(branch_ref)
       "開発フォルダか、その既定ブランチが見つかりません：#{source_path}"
     elsif own_upgrade_script?
       "開発フォルダの #{OWN_SCRIPT} が、反映するコミットのものと違います。#{branch} に切り替えるか、変更をコミットしてください" unless own_upgrade_script_ready?
