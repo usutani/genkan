@@ -9,10 +9,15 @@ class Unit
   class << self
     # 運用フォルダを持つ（git の worktree で動く）サービスだけを返す
     def all
+      installed.select(&:live?)
+    end
+
+    # 自分で書いたものや、運用フォルダがなくなったものも含む、すべてのサービス
+    def installed
       names = Command.run("systemctl", "--user", "list-unit-files", "--type=service", "--no-legend", "--plain").output
         .lines.map { it.split.first.to_s.delete_suffix(".service") }.reject { it.blank? || it.end_with?("@") }
 
-      find_all(names).select(&:live?)
+      find_all(names)
     end
 
     # まとめて調べ、systemctl の実行を1回で済ませる

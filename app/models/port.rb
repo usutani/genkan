@@ -5,7 +5,7 @@ class Port
   class << self
     # 停止中のサービスのポートと、追加の途中でまだサービスができていないもののポートも避ける
     def next_available
-      reserved = Unit.all.filter_map(&:port) | Operation.processing.where.not(port: nil).pluck(:port)
+      reserved = Unit.installed.filter_map(&:port) | Operation.processing.where.not(port: nil).pluck(:port)
       published = Tailnet.ports
 
       RANGE.find { reserved.exclude?(it) && published.exclude?(Tailnet.port_for(it)) && free?(it) }
