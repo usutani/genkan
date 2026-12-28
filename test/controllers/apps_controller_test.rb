@@ -33,6 +33,25 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{app_run_path(apps(:shopping))}'] button", text: "停止"
   end
 
+  test "異常終了と再起動をくり返すものを目立たせ、止められるようにする" do
+    @units["shopping"].merge! "ActiveState" => "activating", "SubState" => "auto-restart"
+    get apps_path
+    assert_select ".app-card--alert .status--failed", 1
+
+    get app_path(apps(:shopping))
+    assert_select "[data-controller=refresh] .status--failed", 1
+    assert_select "button", text: "停止"
+    assert_select "button", text: "起動", count: 0
+  end
+
+  test "失敗して止まったものには起動を出す" do
+    @units["shopping"].merge! "ActiveState" => "failed", "SubState" => "failed"
+    get app_path(apps(:shopping))
+
+    assert_select "button", text: "起動"
+    assert_select "button", text: "停止", count: 0
+  end
+
   test "genkan 自身には停止を出さない" do
     @units["genkan"] = { "ActiveState" => "active", "Environment" => "PORT=7101" }
     get app_path(apps(:genkan))
