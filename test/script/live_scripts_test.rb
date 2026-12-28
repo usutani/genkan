@@ -145,6 +145,29 @@ class LiveScriptsTest < ActiveSupport::TestCase
     assert_equal 0o600, work.join(".config/genkan/secrets/notes.env").stat.mode & 0o777
   end
 
+  test "運用フォルダを rm で消したあとも、追加し直せる" do
+    sha = git(@source, "rev-parse", "master")
+    @live.rmtree
+
+    with_health_check do |port|
+      assert setup_standard(port), @output
+    end
+    assert_equal sha, git(@live, "rev-parse", "HEAD")
+  end
+
+  test "genkan 自身の運用フォルダを rm で消したあとも、用意し直せる" do
+    @source.join("bin/rails").chmod 0o755
+    sha = commit(@source, "用意", { "bin/rails" => "#!/bin/sh\n", "bin/setup-live" => Rails.root.join("bin/setup-live").read })
+    fake "bundle"
+    fake "loginctl"
+    @live.rmtree
+
+    with_health_check do |port|
+      assert setup_live(port), @output
+    end
+    assert_equal sha, git(@live, "rev-parse", "HEAD")
+  end
+
   test "追加は、/up の本文やヘッダーが壊れていても、成功を返せば終わる" do
     HealthCheckTestHelper::BROKEN_HEADERS.each do |headers|
       with_health_check(http_response("200 OK", headers)) { |port| assert setup_standard(port), @output }
@@ -394,6 +417,13 @@ class LiveScriptsTest < ActiveSupport::TestCase
     def update_live(port)
       env = script_env.merge("LIVE_DIR" => @live.to_s, "DATABASE_PATH" => @database.to_s, "LIVE_PORT" => port.to_s)
       @output, status = Open3.capture2e(env, RbConfig.ruby, Rails.root.join("bin/update-live").to_s, chdir: @source.to_s)
+      status.success?
+    end
+
+    # genkan 自身の bin/setup-live の写しを、notes を genkan に見立てて動かす
+    def setup_live(port)
+      env = script_env.merge("LIVE_DIR" => @live.to_s, "LIVE_PORT" => port.to_s, "USER" => "user")
+      @output, status = Open3.capture2e(env, RbConfig.ruby, @source.join("bin/setup-live").to_s, chdir: @source.to_s)
       status.success?
     end
 

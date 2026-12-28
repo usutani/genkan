@@ -50,7 +50,8 @@ if File.file?(File.join(live, ".git"))
 elsif File.exist?(live)
   abort "Error: #{live} exists but is not a git worktree."
 else
-  Live.run! "git", "worktree", "add", "--detach", live, branch, chdir: source
+  # -f：rm で消したフォルダは git に登録が残っていて、付けないと作り直せない
+  Live.run! "git", "worktree", "add", "-f", "--detach", live, branch, chdir: source
 end
 
 source_key = File.join(source, "config/master.key")
