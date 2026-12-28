@@ -96,6 +96,20 @@ class UnitTest < ActiveSupport::TestCase
     server&.close
   end
 
+  # 待つ時間が2倍になるため。時間を測らずに済むよう、返事をせずに切るサーバーで確かめる
+  test "返事がなくても、問い合わせは1回だけ" do
+    server = TCPServer.new("127.0.0.1", 0)
+    requests = []
+    thread = Thread.new { loop { server.accept.tap { requests << it.readpartial(4096) }.close } }
+    @units["shopping"]["Environment"] = "PORT=#{server.addr[1]}"
+
+    assert_not Unit.new("shopping").healthy?
+    assert_equal 1, requests.size
+  ensure
+    thread&.kill
+    server&.close
+  end
+
   test "応答の本文やヘッダーが壊れていても、成功を返したかどうかで決まる" do
     HealthCheckTestHelper::BROKEN_HEADERS.each do |headers|
       { "200 OK" => true, "500 Internal Server Error" => false }.each do |status, healthy|

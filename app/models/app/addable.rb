@@ -5,10 +5,13 @@ module App::Addable
     # 稼働中ならそのまま載せ、そうでなければ運用環境を用意する
     # 開発フォルダを移したものは、サービスの名前で見分けて、前の記録を引き継ぐ
     def add(source, name:)
+      # 記録を作ると、追加の途中のもの（作りかけ）と見分けられなくなるので、先に調べる
+      live = source.live?
+
       (find_by(source_path: source.path.to_s) || find_or_initialize_by(service: source.service)).tap do |app|
         app.update!(name: name, service: source.service, source_path: source.path.to_s, procedure: source.procedure)
 
-        if source.live?
+        if live
           app.operations.perform("add") { app.added }
         else
           app.set_up source
