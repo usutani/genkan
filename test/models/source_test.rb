@@ -1,6 +1,8 @@
 require "test_helper"
 
 class SourceTest < ActiveSupport::TestCase
+  teardown { @link&.dirname&.rmtree }
+
   test "探す場所の直下にある Rails のリポジトリを候補にする" do
     create_live_source
     work.join("not-rails").mkpath
@@ -80,6 +82,83 @@ class SourceTest < ActiveSupport::TestCase
     assert_empty sources
   end
 
+  test "探す場所がシンボリックリンクでも、稼働中のものを1つの候補にする" do
+    create_live_source
+    add_live_units "notes" => "PORT=3301"
+
+    source = linked_sources.find { it.service == "notes" }
+    assert_equal %w[ notes upstream ], linked_sources.map(&:service)
+    assert_equal link.join("notes"), source.path
+    assert source.live?
+    assert source.addable?, source.problems.inspect
+  end
+
+  test "追加済みのものは、どちらのパスで記録していても候補に出さない" do
+    create_live_source
+    add_live_units "notes" => "PORT=3301"
+
+    [ work, link ].each do |directory|
+      apps(:shopping).update!(source_path: directory.join("notes").to_s)
+      assert_equal %w[ upstream ], sources.map(&:service)
+      assert_equal %w[ upstream ], linked_sources.map(&:service)
+    end
+  end
+
+  test "追加の途中のものは、記録したパスのまま候補にする" do
+    create_live_source
+    add_live_units "notes" => "PORT=3301"
+
+    [ work, link ].each do |directory|
+      app = App.create!(name: "メモ", service: "notes", source_path: directory.join("notes").to_s, procedure: "standard")
+      @units["notes"]["Environment"] = "PORT=3301 GENKAN_PROCEDURE=standard"
+
+      with_source_directories(link) do
+        source = Source.find(app.source_path)
+        assert_equal 1, Source.all.count { it.service == "notes" }
+        assert_not source.live?
+        assert source.addable?, source.problems.inspect
+      end
+      app.destroy!
+    end
+  end
+
+  test "追加の途中のものでも、探す場所の外にあれば候補に出さない" do
+    path = create_source
+    App.create!(name: "メモ", service: "notes", source_path: path.to_s, procedure: "standard")
+
+    with_source_directories("/no/such/directory") { assert_empty Source.all }
+  end
+
+  test "リポジトリのフォルダへのシンボリックリンクも、同じ候補にする" do
+    source = create_source
+    work.join("a-link").make_symlink source
+
+    assert_equal [ source ], sources.map(&:path)
+
+    apps(:shopping).update!(source_path: work.join("a-link").to_s)
+    assert_empty sources
+  end
+
+  test "シンボリックリンクだけがあるリポジトリは、リンクの名前で候補にする" do
+    source = create_source("My Notes")
+    link.dirname.join("links").mkpath
+    link.dirname.join("links/notes").make_symlink source
+
+    with_source_directories(link.dirname.join("links")) do
+      assert_equal "notes", Source.all.sole.service
+      assert Source.all.sole.addable?
+    end
+  end
+
+  test "開発フォルダがなくなった追加済みのものがあっても、一覧を出す" do
+    create_source
+    work.join("loop").make_symlink work.join("loop")
+    apps(:shopping).update!(source_path: work.join("gone").to_s)
+    apps(:genkan).update!(source_path: work.join("loop").to_s)
+
+    assert_equal %w[ notes ], sources.map(&:service)
+  end
+
   test "追加できない理由を示す" do
     lock = "GEM\n  specs:\n    pg (1.5.0)\n    redis (5.0.0)\n"
     create_source files: { "Gemfile.lock" => lock, "package.json" => "{}", "config/database.yml" => "production:\n  adapter: postgresql\n" }
@@ -134,6 +213,15 @@ class SourceTest < ActiveSupport::TestCase
   private
     def sources
       with_source_directories(work) { Source.all }
+    end
+
+    # work へのシンボリックリンク
+    def link
+      @link ||= Pathname(Dir.mktmpdir("genkan-link")).realpath.join("Work").tap { it.make_symlink work }
+    end
+
+    def linked_sources
+      with_source_directories(link) { Source.all }
     end
 
     def add_live_units(environments)
