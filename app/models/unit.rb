@@ -75,9 +75,9 @@ class Unit
     running? && Process.clock_gettime(Process::CLOCK_MONOTONIC) - properties["ActiveEnterTimestampMonotonic"].to_i / 1_000_000.0 < BOOT_PERIOD
   end
 
-  # 動作中か、起動や停止の途中か
-  def busy?
-    properties["ActiveState"].in? %w[ active activating deactivating reloading ]
+  # 終わったか、もうないか。systemctl が答えなければ分からないので、終わったとはみなさない
+  def ended?
+    properties["ActiveState"].in? %w[ inactive failed ]
   end
 
   def exists?
