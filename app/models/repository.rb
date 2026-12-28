@@ -76,7 +76,7 @@ class Repository
     end
 
     def commits(*arguments)
-      git("log", "--format=%H%x09%cI%x09%s", *arguments).output.lines(chomp: true).map do |line|
+      git("log", "--no-show-signature", "--format=%H%x09%cI%x09%s", *arguments).output.lines(chomp: true).map do |line|
         sha, committed_at, subject = line.split("\t", 3)
         Commit.new(sha: sha, subject: subject.to_s, committed_at: Time.zone.parse(committed_at))
       end
