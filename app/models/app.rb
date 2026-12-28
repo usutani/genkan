@@ -56,7 +56,8 @@ class App < ApplicationRecord
     name.first.upcase
   end
 
+  # 切り離した操作は、終わっていても、結果を確定するまでは実行中のまま残っている
   def busy?
-    operations.processing.any?
+    operations.processing.each(&:settle).any?(&:processing?)
   end
 end
