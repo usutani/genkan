@@ -101,6 +101,7 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
     patch app_path(apps(:shopping)), params: { app: { name: "" } }
     assert_response :unprocessable_entity
     assert_select ".flash--alert", text: "表示名を入力してください"
+    assert_select "title", text: "買い物の設定 - 玄関"
   end
 
   test "bin/update-live の説明は、それを使うことがあるものにだけ出す" do
