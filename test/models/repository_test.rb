@@ -31,6 +31,20 @@ class RepositoryTest < ActiveSupport::TestCase
     assert_equal "タブ\tを含む件名", head.subject
   end
 
+  test "git log に署名の確認結果を出す設定でも、コミットの内容を読む" do
+    source = create_source
+    sha = commit(source, "変更")
+    work.join("gpg").write "#!/bin/sh\necho 'gpg: Signature made' >&2\n"
+    work.join("gpg").chmod 0o755
+    git source, "config", "gpg.program", work.join("gpg").to_s
+    git source, "config", "log.showSignature", "true"
+    signed = sign(source, sha)
+
+    head = Repository.new(source).head
+    assert_equal signed, head.sha
+    assert_equal "変更", head.subject
+  end
+
   test "GitHub の変更を取り込む" do
     source = create_live_source
     sha = commit(work.join("upstream"), "クラウドの変更")
@@ -58,4 +72,13 @@ class RepositoryTest < ActiveSupport::TestCase
     assert_nil repository.default_branch
     assert_not repository.dirty?
   end
+
+  private
+    # 鍵を使わずに、署名の付いたコミットに置き換える
+    def sign(source, sha)
+      headers, message = git(source, "cat-file", "commit", sha).split("\n\n", 2)
+      signature = "gpgsig -----BEGIN PGP SIGNATURE-----\n \n dummy\n -----END PGP SIGNATURE-----"
+      work.join("signed").write "#{headers}\n#{signature}\n\n#{message}\n"
+      git(source, "hash-object", "-t", "commit", "-w", work.join("signed").to_s).tap { git source, "reset", "-q", "--hard", it }
+    end
 end
