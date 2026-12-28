@@ -8,13 +8,16 @@ module App::Addable
       # 記録を作ると、追加の途中のもの（作りかけ）と見分けられなくなるので、先に調べる
       live = source.live?
 
-      (find_by(source_path: source.path.to_s) || find_or_initialize_by(service: source.service)).tap do |app|
-        app.update!(name: name, service: source.service, source_path: source.path.to_s, procedure: source.procedure)
+      # 前の追加がまだ進んでいれば、記録の変更も取り消す
+      transaction do
+        (find_by(source_path: source.path.to_s) || find_or_initialize_by(service: source.service)).tap do |app|
+          app.update!(name: name, service: source.service, source_path: source.path.to_s, procedure: source.procedure)
 
-        if live
-          app.operations.perform("add") { app.added }
-        else
-          app.set_up source
+          if live
+            app.operations.perform("add") { app.added }
+          else
+            app.set_up source
+          end
         end
       end
     end

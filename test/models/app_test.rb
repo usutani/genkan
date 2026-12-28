@@ -134,6 +134,16 @@ class AppTest < ActiveSupport::TestCase
     end
   end
 
+  test "追加の途中に、別の場所にある同じ名前のものを追加しても、前の記録を書き換えない" do
+    path = create_source
+    app = add_source("メモ")
+    work.join("other").mkpath
+    FileUtils.cp_r path, work.join("other/notes")
+
+    assert_raises(Operation::InProgress) { add_source("別のメモ", from: work.join("other")) }
+    assert_equal [ "メモ", path.to_s ], [ app.reload.name, app.source_path ]
+  end
+
   test "失敗した追加のポートは、また割り当てられる" do
     create_source
     finish add_source("メモ").operations.sole, 1
