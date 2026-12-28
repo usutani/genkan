@@ -1,6 +1,20 @@
 require "test_helper"
 
 class AppTest < ActiveSupport::TestCase
+  test "稼働中のものは、用意する手順があっても、サービスに触れずに載せる" do
+    create_live_source(files: { "bin/setup-live" => "" })
+
+    [ "PORT=3301", "PORT=3301 GENKAN_PROCEDURE=standard" ].each do |environment|
+      @units["notes"] = { "ActiveState" => "active", "WorkingDirectory" => work.join("notes-live").to_s, "Environment" => environment }
+      app = with_source_directories(work) { App.add(Source.find(work.join("notes").to_s), name: "メモ") }
+
+      assert app.added?
+      assert app.operations.sole.completed?
+      assert_nil launched_command
+      app.destroy!
+    end
+  end
+
   test "起動・停止・再起動" do
     app = apps(:shopping)
 
