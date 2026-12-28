@@ -109,9 +109,10 @@ class Unit
     end
   end
 
-  # 本文は読まない。壊れていると、読むときに例外になるため
+  # 本文は読まない。壊れていると、読むときに例外になるため。
+  # 再試行もしない。Net::HTTP の既定では1回やり直し、待つ時間が2倍になるため
   def healthy?
-    port.present? && Net::HTTP.start("127.0.0.1", port, open_timeout: 1, read_timeout: 3) do |http|
+    port.present? && Net::HTTP.start("127.0.0.1", port, open_timeout: 1, read_timeout: 3, max_retries: 0) do |http|
       http.request_get("/up") { |response| return response.is_a?(Net::HTTPSuccess) }
     end
   rescue SystemCallError, IOError, Timeout::Error, Net::HTTPBadResponse
