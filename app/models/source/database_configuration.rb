@@ -25,7 +25,11 @@ class Source::DatabaseConfiguration
 
       if status.success?
         configuration = JSON.parse(output)
-        configuration.values.all?(Hash) ? configuration.values : [ configuration ]
+
+        # 中身がすべてコメントアウトされていると nil になる
+        if configuration.is_a?(Hash)
+          configuration.values.all?(Hash) ? configuration.values : [ configuration ]
+        end
       end
     rescue JSON::ParserError, SystemCallError
       nil
