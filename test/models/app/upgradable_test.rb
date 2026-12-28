@@ -139,6 +139,15 @@ class App::UpgradableTest < ActiveSupport::TestCase
     assert_match "開発フォルダか、その既定ブランチが見つかりません", App.find(@app.id).upgrade_blocker
   end
 
+  test "既定ブランチが手元になければ更新しない" do
+    git @source, "switch", "-qc", "topic"
+    git @source, "branch", "-qD", "master"
+
+    assert_match "既定ブランチが見つかりません", @app.upgrade_blocker
+    assert_raises(Command::Failed) { @app.upgrade }
+    assert_nil launched_command
+  end
+
   test "設定していれば、シードも投入する" do
     @app.update! procedure: "standard", seed_on_upgrade: true
     @app.upgrade
