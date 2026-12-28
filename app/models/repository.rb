@@ -6,8 +6,6 @@ class Repository
     end
   end
 
-  # 認証の入力待ちで止まらないようにする
-  FETCH_ENV = { "GIT_TERMINAL_PROMPT" => "0", "GIT_SSH_COMMAND" => "ssh -o BatchMode=yes -o ConnectTimeout=10" }
   FETCH_TIMEOUT = 60
   COMMITS_LIMIT = 100
 
@@ -67,10 +65,16 @@ class Repository
 
   # 通信が止まると終わらないことがあるので、時間を区切る
   def fetch
-    run("timeout", FETCH_TIMEOUT.to_s, "git", "fetch", "--quiet", "origin", env: FETCH_ENV).success?
+    run("timeout", FETCH_TIMEOUT.to_s, "git", "fetch", "--quiet", "origin", env: fetch_env).success?
   end
 
   private
+    # 認証の入力待ちで止まらないようにする。GIT_SSH_COMMAND は core.sshCommand より優先されるので、その設定に付け足す
+    def fetch_env
+      ssh = git("config", "core.sshCommand").output.presence || "ssh"
+      { "GIT_TERMINAL_PROMPT" => "0", "GIT_SSH_COMMAND" => "#{ssh} -o BatchMode=yes -o ConnectTimeout=10" }
+    end
+
     def remote_default_branch
       git("symbolic-ref", "--short", "--quiet", "refs/remotes/origin/HEAD").output.delete_prefix("origin/").presence
     end
