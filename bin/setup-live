@@ -90,7 +90,8 @@ step "Preparing the worktree"
 if File.exist?(LIVE_DIR)
   puts "#{LIVE_DIR} already exists."
 else
-  run! "git", "worktree", "add", "--detach", LIVE_DIR, "master", chdir: APP_ROOT
+  # -f：rm で消したフォルダは git に登録が残っていて、付けないと作り直せない
+  run! "git", "worktree", "add", "-f", "--detach", LIVE_DIR, "master", chdir: APP_ROOT
 end
 
 if File.exist?(SECRETS_PATH)
