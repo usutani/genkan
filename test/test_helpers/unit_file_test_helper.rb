@@ -1,4 +1,3 @@
-# systemd のユニットファイルの、失敗したときの扱いを調べる。
 module UnitFileTestHelper
   extend ActiveSupport::Concern
 
