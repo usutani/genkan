@@ -48,4 +48,4 @@ group :development do
   gem "web-console"
 end
 
-gem "mocha", "~> 3.1", group: :test
+gem "mocha", "~> 4.0", group: :test
