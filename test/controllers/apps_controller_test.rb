@@ -35,6 +35,15 @@ class AppsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-controller=refresh]", 1
   end
 
+  test "起動に時間がかかっても、応答を取り戻すまで読み直す" do
+    @units["shopping"]["ActiveEnterTimestampMonotonic"] = (Process.clock_gettime(Process::CLOCK_MONOTONIC, :microsecond) - 60_000_000).to_s
+    Unit.any_instance.stubs(:healthy?).returns(false)
+    get app_path(apps(:shopping))
+
+    assert_select ".status--unresponsive", 1
+    assert_select "[data-controller=refresh]", 1
+  end
+
   test "リンクに触れただけでは、先に読み込まない" do
     get apps_path
 
