@@ -153,6 +153,14 @@ class LiveScriptsTest < ActiveSupport::TestCase
     assert_equal 0o600, work.join(".config/genkan/secrets/notes.env").stat.mode & 0o777
   end
 
+  test "公開の設定に失敗しても、アプリを止めない" do
+    with_health_check do |port|
+      assert setup_standard(port), @output
+    end
+
+    assert_ignores_failure work.join(".config/systemd/user/notes.service").read, "ExecStartPost"
+  end
+
   test "運用フォルダを rm で消したあとも、追加し直せる" do
     sha = git(@source, "rev-parse", "master")
     @live.rmtree

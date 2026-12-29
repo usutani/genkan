@@ -6,7 +6,7 @@ Dir[File.join(__dir__, "test_helpers/*.rb")].each { require it }
 
 module ActiveSupport
   class TestCase
-    include RepositoryTestHelper, CommandTestHelper, HealthCheckTestHelper
+    include RepositoryTestHelper, CommandTestHelper, HealthCheckTestHelper, UnitFileTestHelper
 
     parallelize(workers: :number_of_processors)
 
