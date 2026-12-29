@@ -12,14 +12,14 @@ module AppsHelper
 
   # tailnet で開けるか、開けるなら公開しているのは誰か
   def publication_status(app)
-    if app.running? && !app.published?
+    if !app.running?
+      "停止中"
+    elsif !app.published?
       "公開されていません"
     elsif app.published_by_genkan?
       "genkan が公開"
-    elsif app.running?
-      "アプリ自身が公開"
     else
-      "停止中"
+      "アプリ自身が公開"
     end
   end
 
