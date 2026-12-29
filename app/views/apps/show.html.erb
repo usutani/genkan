@@ -1,7 +1,7 @@
 <% content_for :title, @app.name %>
 
 <% status = app_status(@app) %>
-<%= tag.div class: "page-header", data: { controller: ("refresh" if status == "starting" || @app.awaiting_restart?) } do %>
+<%= tag.div class: "page-header", data: { controller: ("refresh" if status.in?(%w[ starting unresponsive ]) || @app.awaiting_restart?) } do %>
   <h1 class="page-header__title"><%= @app.name %></h1>
   <%= status_tag status %>
 <% end %>
