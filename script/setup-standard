@@ -29,7 +29,7 @@ def unit_file(live:, service:, port:, mise:, tailscale:)
     Environment=GENKAN_PROCEDURE=standard
     EnvironmentFile=-#{Live.secrets_path(service)}
     ExecStart=#{mise} exec -- bin/rails server -b 127.0.0.1 -P %t/#{service}.pid
-    ExecStartPost=#{tailscale} serve --bg --yes --https=4#{port} localhost:#{port}
+    ExecStartPost=-#{tailscale} serve --bg --yes --https=4#{port} localhost:#{port}
     ExecStopPost=-#{tailscale} serve --https=4#{port} off
     SuccessExitStatus=143
     Restart=on-failure

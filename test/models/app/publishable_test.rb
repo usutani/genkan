@@ -11,10 +11,17 @@ class App::PublishableTest < ActiveSupport::TestCase
     assert @app.publish.completed?
 
     assert @app.published_by_genkan?
-    assert_includes @drop_in.read, "ExecStartPost=/usr/bin/tailscale serve --bg --yes --https=4${PORT} localhost:${PORT}"
     assert_command "systemctl", "--user", "daemon-reload"
     assert_command "timeout", "30", "/usr/bin/tailscale", "serve", "--bg", "--yes", "--https=43101", "localhost:3101"
     assert_no_command "systemctl", "--user", "restart"
+  end
+
+  test "公開の設定に失敗しても、アプリを止めない" do
+    @app.publish
+
+    drop_in = @drop_in.read
+    assert_includes drop_in, "tailscale serve --bg --yes --https=4${PORT} localhost:${PORT}"
+    assert_ignores_failure drop_in, "ExecStartPost"
   end
 
   test "停止中なら、設定だけを置く" do

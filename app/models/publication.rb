@@ -43,7 +43,7 @@ class Publication
       <<~UNIT
         # genkan が作成。画面の「genkan での公開をやめる」で消える
         [Service]
-        ExecStartPost=#{tailscale} serve --bg --yes --https=4${PORT} localhost:${PORT}
+        ExecStartPost=-#{tailscale} serve --bg --yes --https=4${PORT} localhost:${PORT}
         ExecStopPost=-#{tailscale} serve --https=4${PORT} off
       UNIT
     end
